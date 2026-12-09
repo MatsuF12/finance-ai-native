@@ -1,0 +1,15 @@
+---
+description: Cursor model routing for finance-ai-native
+alwaysApply: true
+---
+
+# Models by task type
+
+Project: Finance AI-Native (`/home/matsu/projects/finance-ai-native`).
+
+| Task type | Cursor model |
+| --- | --- |
+| Research (architecture, inference, comparisons, docs, exploration) | **Composer** |
+| Code writing and implementation | **Claude Sonnet 5.5** |
+
+For future work in this repository, follow this split unless the user explicitly says otherwise.

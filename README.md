@@ -1,3 +1,3 @@
 # Finance AI-Native
 
-Aplicativo de gestão financeira pessoal AI-native.
+AI-native personal finance management application.
