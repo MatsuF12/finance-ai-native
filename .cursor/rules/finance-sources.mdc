@@ -1,0 +1,27 @@
+---
+description: Sources of truth and coding standards for Finance AI-Native. Apply when writing code, specs or wireframes for this project.
+globs:
+  - "**/finance-ai-native/**"
+  - "/home/matsu/projects/finance-ai-native/**"
+alwaysApply: false
+---
+
+# Finance AI-Native: sources of truth
+
+Before proposing or changing code, specs or prompts for this project, read the artifacts below and cite the path you used.
+
+| Artifact | Path |
+| --- | --- |
+| Functional specification (FS-xx) | `/home/matsu/projects/second-brain/finance-ai-native/functional-specification.md` |
+| Architecture decision records (ADR-xxx) | `/home/matsu/projects/second-brain/finance-ai-native/architecture-decision-records.md` |
+| Database schema | `/home/matsu/projects/second-brain/finance-ai-native/schema.dbml` |
+| Decision log (dated entries) | `/home/matsu/projects/second-brain/finance-ai-native/decisions.md` |
+| Coding standards | `/home/matsu/projects/second-brain/finance-ai-native/coding-standards.md` |
+
+## Rules
+
+- A decision in `decisions.md` outranks a draft in a chat. A conflict between code and a source is resolved in favor of the source. Propose a new decision before changing the source.
+- Files in `/home/matsu/projects/second-brain/` are written in English.
+- Code follows `coding-standards.md`: top-down layout, `index.ts` as the folder port, `strict` TypeScript with no `any`, Zod at every boundary, one integration test per FS decision.
+- Before approving an architectural change, run the `adr-review` skill at `/home/matsu/projects/second-brain/finance-ai-native/.cursor/skills/adr-review/SKILL.md`.
+- Do not commit. Commits happen only when the user asks.
