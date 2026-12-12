@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createTestApp, signToken, type TestApp } from "@/app/tests/support/test-app.support";
+
+const USER_A = "11111111-1111-4111-8111-111111111111";
+const USER_B = "22222222-2222-4222-8222-222222222222";
+const UNKNOWN_ACCOUNT_ID = "99999999-9999-4999-8999-999999999999";
+const PROTECTED_ROUTES: [string, string][] = [
+  ["GET", "/accounts"],
+  ["POST", "/accounts"],
+  ["GET", `/accounts/${UNKNOWN_ACCOUNT_ID}`],
+];
+
+describe("FS-20: multi-tenant auth from day one", () => {
+  let testApp: TestApp;
+
+  beforeEach(async () => {
+    testApp = await createTestApp();
+  });
+
+  afterEach(async () => {
+    await testApp.db.close();
+  });
+
+  it.each(PROTECTED_ROUTES)("FS-20 negative test: %s %s without token answers 401", async (method, path) => {
+    const response = await request(testApp, method, path);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+  });
+
+  it("FS-20 negative test: forged, expired and malformed tokens answer 401 on every /accounts route", async () => {
+    const forged = await signToken(USER_A, "a@example.com", {
+      secret: "another-secret-with-more-than-32-chars",
+    });
+    const expired = await signToken(USER_A, "a@example.com", { expiresInSeconds: -60 });
+
+    for (const token of [forged, expired, "not-a-jwt"]) {
+      for (const [method, path] of PROTECTED_ROUTES) {
+        const response = await request(testApp, method, path, token);
+
+        expect(response.status).toBe(401);
+      }
+    }
+  });
+
+  it("FS-20 negative test: a valid signature with wrong aud answers 401 on every /accounts route", async () => {
+    const token = await signToken(USER_A, "a@example.com", { audience: "anon" });
+
+    for (const [method, path] of PROTECTED_ROUTES) {
+      const response = await request(testApp, method, path, token);
+
+      expect(response.status).toBe(401);
+    }
+  });
+
+  it("FS-20 negative test: a valid signature without exp answers 401 on every /accounts route", async () => {
+    const token = await signToken(USER_A, "a@example.com", { expiresInSeconds: null });
+
+    for (const [method, path] of PROTECTED_ROUTES) {
+      const response = await request(testApp, method, path, token);
+
+      expect(response.status).toBe(401);
+    }
+  });
+
+  it("FS-20 negative test: user B GET /accounts/:idOfA answers 404, not the record", async () => {
+    const accountA = await createAccount(testApp, USER_A, "Account A");
+
+    const response = await request(testApp, "GET", `/accounts/${accountA.id}`, await tokenFor(USER_B));
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "account-not-found" });
+  });
+
+  it("FS-20: user B list does not contain A's accounts", async () => {
+    await createAccount(testApp, USER_A, "Account A1");
+    await createAccount(testApp, USER_A, "Account A2");
+    await createAccount(testApp, USER_B, "Account B1");
+
+    const response = await request(testApp, "GET", "/accounts", await tokenFor(USER_B));
+    const accounts = (await response.json()) as { name: string }[];
+    const names = accounts.map((account) => account.name);
+
+    expect(response.status).toBe(200);
+    expect(names).toEqual(["Account B1"]);
+  });
+
+  it("FS-20: user A sees own accounts by list and by id", async () => {
+    const accountA = await createAccount(testApp, USER_A, "Account A1");
+    await createAccount(testApp, USER_A, "Account A2");
+
+    const list = await request(testApp, "GET", "/accounts", await tokenFor(USER_A));
+    const byId = await request(testApp, "GET", `/accounts/${accountA.id}`, await tokenFor(USER_A));
+
+    expect(await list.json()).toHaveLength(2);
+    expect(byId.status).toBe(200);
+    expect(await byId.json()).toMatchObject({
+      id: accountA.id,
+      name: "Account A1",
+      actual_balance: "0.00",
+    });
+  });
+
+  it("FS-20: the first authenticated request creates the user row", async () => {
+    await request(testApp, "GET", "/accounts", await tokenFor(USER_A));
+
+    const rows = await testApp.db.query('SELECT email FROM "user" WHERE id = $1', [USER_A]);
+
+    expect(rows).toEqual([{ email: "a@example.com" }]);
+  });
+});
+
+function tokenFor(userId: string): Promise<string> {
+  return signToken(userId, userId === USER_A ? "a@example.com" : "b@example.com");
+}
+
+async function request(testApp: TestApp, method: string, path: string, token?: string) {
+  return testApp.app.request(path, {
+    method,
+    headers: token === undefined ? {} : { Authorization: `Bearer ${token}` },
+  });
+}
+
+async function createAccount(testApp: TestApp, userId: string, name: string) {
+  const response = await testApp.app.request("/accounts", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${await tokenFor(userId)}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ name }),
+  });
+  return (await response.json()) as { id: string };
+}
