@@ -10,6 +10,9 @@ Project: Finance AI-Native (`/home/matsu/projects/finance-ai-native`).
 | Task type | Cursor model |
 | --- | --- |
 | Research (architecture, inference, comparisons, docs, exploration) | **Composer** |
-| Code writing and implementation | **Claude Sonnet 5.5** |
+| Implementation (code writing, tests, wiring) | **Claude Haiku 5.5**, medium effort (high at most) |
+| Orchestration (dispatching subagents with detailed guidance) | **Claude Sonnet 5.5**, orchestration only |
+
+**Pause rule:** if Claude Sonnet 5.5 is detected doing implementation, work pauses until the user decides.
 
 For future work in this repository, follow this split unless the user explicitly says otherwise.
