@@ -48,10 +48,12 @@ export async function callApi(testApp: TestApp, userId: string, method: string, 
   });
 }
 
-export async function countRows(testApp: TestApp, table: "card" | '"transaction"'): Promise<number> {
+export async function countRows(testApp: TestApp, table: CountedTable): Promise<number> {
   const [row] = await testApp.db.query(`SELECT count(*)::int AS n FROM ${table}`);
   return Number(row?.n);
 }
+
+type CountedTable = "card" | '"transaction"' | "pdf_import" | "pdf_import_line" | "category_history";
 
 export function cardPayload(overrides: Record<string, unknown> = {}) {
   return { name: "Cartão", closing_day: 3, due_day: 10, ...overrides };

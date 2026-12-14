@@ -8,6 +8,7 @@ import {
   signToken,
   type TestApp,
 } from "@/app/tests/support/test-app.support";
+import { uploadStatement } from "@/app/tests/support/statement-pdf.support";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const USER_B = "22222222-2222-4222-8222-222222222222";
@@ -22,6 +23,8 @@ const PROTECTED_ROUTES: [string, string][] = [
   ["GET", "/transactions?competence_month=2026-11-01"],
   ["POST", "/transactions"],
   ["GET", `/transactions/${UNKNOWN_ACCOUNT_ID}`],
+  ["POST", "/imports"],
+  ["GET", `/imports/${UNKNOWN_ACCOUNT_ID}`],
 ];
 
 describe("FS-20: multi-tenant auth from day one", () => {
@@ -126,6 +129,23 @@ describe("FS-20: multi-tenant auth from day one", () => {
     expect(withCard.status).toBe(404);
     expect(await withCard.json()).toEqual({ error: "card-not-found" });
     expect(await countRows(testApp, '"transaction"')).toBe(0);
+  });
+
+  it("FS-20 negative test: user B cannot read, review, categorize or complete A's PDF import (404)", async () => {
+    const imported = (await (
+      await uploadStatement(testApp, USER_A, ["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"])
+    ).json()) as { id: string; lines: { id: string }[] };
+    const lineId = imported.lines[0]?.id ?? "";
+
+    const read = await callApi(testApp, USER_B, "GET", `/imports/${imported.id}`);
+    const review = await callApi(testApp, USER_B, "POST", `/imports/${imported.id}/lines/${lineId}/review`);
+    const category = await callApi(testApp, USER_B, "PUT", `/imports/${imported.id}/lines/${lineId}/category`, {
+      category: "food",
+    });
+    const complete = await callApi(testApp, USER_B, "POST", `/imports/${imported.id}/complete`);
+
+    expect([read.status, review.status, category.status, complete.status]).toEqual([404, 404, 404, 404]);
+    expect(await read.json()).toEqual({ error: "import-not-found" });
   });
 
   it("FS-20: user B's month list does not contain A's transactions", async () => {

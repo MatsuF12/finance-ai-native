@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { storeOriginalPdf } from "@/domains/finance";
 import type { ObjectStorage } from "@/shared/types";
 import { createMemoryObjectStorage } from "@/infra/storage";
+import { createTestApp, type TestApp } from "@/app/tests/support/test-app.support";
+import { buildNoTextLayerPdf, buildStatementPdf, uploadFile } from "@/app/tests/support/statement-pdf.support";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const PDF_BYTES = new TextEncoder().encode("%PDF-1.7 statement");
@@ -23,5 +25,35 @@ describe("FS-15: object storage for imported PDFs from day one", () => {
     };
 
     await expect(storeOriginalPdf(failing, USER_A, PDF_BYTES)).rejects.toThrow("R2 unavailable");
+  });
+});
+
+describe("FS-15: every imported PDF is stored before extraction (import flow)", () => {
+  let testApp: TestApp;
+
+  beforeEach(async () => {
+    testApp = await createTestApp();
+  });
+
+  afterEach(async () => {
+    await testApp.db.close();
+  });
+
+  it("stores the uploaded bytes under the user's key and keeps them intact after extraction", async () => {
+    const bytes = buildStatementPdf(["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]);
+
+    const response = await uploadFile(testApp, USER_A, bytes, "application/pdf");
+
+    expect(response.status).toBe(201);
+    const [key] = testApp.storage.keys();
+    expect(key?.startsWith(`pdf/${USER_A}/`)).toBe(true);
+    expect(await testApp.storage.get(key ?? "")).toEqual(bytes);
+  });
+
+  it("keeps the original of a scanned PDF that extraction rejects", async () => {
+    const response = await uploadFile(testApp, USER_A, buildNoTextLayerPdf(), "application/pdf");
+
+    expect(response.status).toBe(422);
+    expect(testApp.storage.keys()).toHaveLength(1);
   });
 });

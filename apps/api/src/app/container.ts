@@ -4,13 +4,17 @@ import {
   createAccountService,
   createCardRepository,
   createCardService,
+  createPdfImportRepository,
+  createPdfImportService,
   createTransactionRepository,
   createTransactionService,
   type AccountService,
   type CardService,
+  type PdfImportService,
   type TransactionService,
 } from "@/domains/finance";
 import type { Db } from "@/infra/db";
+import { createUnpdfExtractSource } from "@/infra/extract";
 import type { ObjectStorage } from "@/shared/types";
 
 export interface Container {
@@ -19,6 +23,7 @@ export interface Container {
   accounts: AccountService;
   cards: CardService;
   transactions: TransactionService;
+  pdfImports: PdfImportService;
   storage: ObjectStorage;
 }
 
@@ -41,6 +46,11 @@ export function createContainer({ db, jwtSecret, storage }: ContainerOptions): C
       transactionsFor: (userId) => createTransactionRepository(db, userId),
       cardsFor: (userId) => createCardRepository(db, userId),
       accountsFor: (userId) => createAccountRepository(db, userId),
+    }),
+    pdfImports: createPdfImportService({
+      importsFor: (userId) => createPdfImportRepository(db, userId),
+      storage,
+      extractSource: createUnpdfExtractSource(),
     }),
     storage,
   };
