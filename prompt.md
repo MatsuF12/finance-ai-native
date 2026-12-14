@@ -58,7 +58,7 @@ Confirmado:
 - Armazenamento de PDF: Cloudflare R2 desde o início. O arquivo original fica guardado como prova e para reprocessamento (FS-15).
 - Inferência em produção: Cloudflare Worker com Workers AI, modelo GLM 4.7 Flash (FS-01, FS-23).
 - Inferência em desenvolvimento: Ollama com Qwen 2.5 14B, contexto de 32K (FS-23).
-- Domínio canônico: financial.matsuf.dev (FS-14). Nunca use finance.matsuf.dev.
+- Domínio canônico: financial.matsuf.dev (FS-14). Nunca use o domínio encurtado (sem "ial").
 - Validação de dados: Zod (ADR-032).
 - Qualidade: ESLint, Prettier, checagem de tipos e testes no CI (ADR-040).
 
