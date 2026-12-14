@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseDecimalToCents } from "@/domains/finance/utils/money.util";
+import { toCents } from "@/domains/finance/types/field.types";
 
 export const createAccountBodySchema = z.object({
   name: z.string().trim().min(1),
@@ -37,12 +37,3 @@ export const accountRowSchema = z
 
 export type NewAccount = z.output<typeof createAccountBodySchema>;
 export type Account = z.output<typeof accountRowSchema>;
-
-function toCents(value: string, ctx: z.RefinementCtx): number {
-  const result = parseDecimalToCents(value);
-  if (!result.ok) {
-    ctx.addIssue({ code: "custom", message: "invalid numeric(14,2) value" });
-    return z.NEVER;
-  }
-  return result.value;
-}

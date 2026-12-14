@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createTestApp, signToken, type TestApp } from "@/app/tests/support/test-app.support";
+import {
+  callApi,
+  cardPayload,
+  correctionPayload,
+  countRows,
+  createTestApp,
+  signToken,
+  type TestApp,
+} from "@/app/tests/support/test-app.support";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const USER_B = "22222222-2222-4222-8222-222222222222";
@@ -8,6 +16,12 @@ const PROTECTED_ROUTES: [string, string][] = [
   ["GET", "/accounts"],
   ["POST", "/accounts"],
   ["GET", `/accounts/${UNKNOWN_ACCOUNT_ID}`],
+  ["GET", "/cards"],
+  ["POST", "/cards"],
+  ["GET", `/cards/${UNKNOWN_ACCOUNT_ID}`],
+  ["GET", "/transactions?competence_month=2026-11-01"],
+  ["POST", "/transactions"],
+  ["GET", `/transactions/${UNKNOWN_ACCOUNT_ID}`],
 ];
 
 describe("FS-20: multi-tenant auth from day one", () => {
@@ -70,6 +84,57 @@ describe("FS-20: multi-tenant auth from day one", () => {
 
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "account-not-found" });
+  });
+
+  it("FS-20 negative test: user B GET /cards/:idOfA and GET /transactions/:idOfA answer 404", async () => {
+    const accountA = await createAccount(testApp, USER_A, "Account A");
+    const cardA = (await (await callApi(testApp, USER_A, "POST", "/cards", cardPayload())).json()) as { id: string };
+    const transactionA = (await (
+      await callApi(testApp, USER_A, "POST", "/transactions", correctionPayload({ account_id: accountA.id }))
+    ).json()) as { id: string };
+
+    const card = await callApi(testApp, USER_B, "GET", `/cards/${cardA.id}`);
+    const transaction = await callApi(testApp, USER_B, "GET", `/transactions/${transactionA.id}`);
+
+    expect(card.status).toBe(404);
+    expect(await card.json()).toEqual({ error: "card-not-found" });
+    expect(transaction.status).toBe(404);
+    expect(await transaction.json()).toEqual({ error: "transaction-not-found" });
+  });
+
+  it("FS-20 negative test: user B POST /transactions with A's account_id or card_id answers 404 and writes no row", async () => {
+    const accountA = await createAccount(testApp, USER_A, "Account A");
+    const cardA = (await (await callApi(testApp, USER_A, "POST", "/cards", cardPayload())).json()) as { id: string };
+
+    const withAccount = await callApi(
+      testApp,
+      USER_B,
+      "POST",
+      "/transactions",
+      correctionPayload({ account_id: accountA.id }),
+    );
+    const withCard = await callApi(
+      testApp,
+      USER_B,
+      "POST",
+      "/transactions",
+      correctionPayload({ card_id: cardA.id, account_id: null, statement_period: "2026-11-04" }),
+    );
+
+    expect(withAccount.status).toBe(404);
+    expect(await withAccount.json()).toEqual({ error: "account-not-found" });
+    expect(withCard.status).toBe(404);
+    expect(await withCard.json()).toEqual({ error: "card-not-found" });
+    expect(await countRows(testApp, '"transaction"')).toBe(0);
+  });
+
+  it("FS-20: user B's month list does not contain A's transactions", async () => {
+    const accountA = await createAccount(testApp, USER_A, "Account A");
+    await callApi(testApp, USER_A, "POST", "/transactions", correctionPayload({ account_id: accountA.id }));
+
+    const response = await callApi(testApp, USER_B, "GET", "/transactions?competence_month=2026-11-01");
+
+    expect(await response.json()).toMatchObject({ total: "0.00", transactions: [] });
   });
 
   it("FS-20: user B list does not contain A's accounts", async () => {
