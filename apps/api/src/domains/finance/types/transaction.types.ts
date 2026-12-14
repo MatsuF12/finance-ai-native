@@ -1,18 +1,29 @@
 import { z } from "zod";
+import { categoryNameSchema } from "@/domains/finance/types/category.types";
 import { centsField, competenceMonthField, nullableField } from "@/domains/finance/types/field.types";
 
-export const createCorrectionBodySchema = z
+const transactionTypeSchema = z.enum(["normal", "correction", "statement_payment"]);
+
+// normal: the user states the direction and the amount is positive; the stored sign follows (FS-11).
+// correction: the amount is signed and keeps the sign that corrects (ADR-008).
+export const createTransactionBodySchema = z
   .object({
-    type: z.literal("correction"),
+    type: z.enum(["normal", "correction"]),
+    direction: z
+      .enum(["expense", "income"])
+      .nullish()
+      .transform((value) => value ?? null),
     description: z.string().trim().min(1),
     merchant: nullableField(z.string().trim().min(1)),
     amount: centsField(),
     purchase_date: z.iso.date(),
     competence_month: competenceMonthField(),
-    // shortcut: the client sends statement_period; compute it from closing_day when the card cycle lands (P4, FS-29)
+    // The client sends the statement period; the service checks it against the card's closing day (FS-29).
     statement_period: nullableField(z.iso.date()),
     card_id: nullableField(z.uuid()),
     account_id: nullableField(z.uuid()),
+    category: nullableField(categoryNameSchema),
+    installment_id: nullableField(z.uuid()),
     tags: z.array(z.string().trim().min(1)).default([]),
   })
   .superRefine((body, ctx) => {
@@ -29,16 +40,32 @@ export const createCorrectionBodySchema = z
         message: "statement_period is required with card_id",
       });
     }
+    if (body.type === "normal" && body.direction === null) {
+      ctx.addIssue({ code: "custom", path: ["direction"], message: "direction is required for a normal transaction" });
+    }
+    if (body.type === "normal" && body.amount <= 0) {
+      ctx.addIssue({ code: "custom", path: ["amount"], message: "amount must be positive: direction sets the sign" });
+    }
+    if (body.installment_id !== null && body.type !== "normal") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["installment_id"],
+        message: "only a normal transaction settles an installment",
+      });
+    }
   })
   .transform((body) => ({
+    type: body.type,
     description: body.description,
     merchant: body.merchant ?? UNKNOWN_MERCHANT,
-    amountCents: body.amount,
+    amountCents: signedAmount(body),
     purchaseDate: body.purchase_date,
     competenceMonth: body.competence_month,
     statementPeriod: body.statement_period,
     cardId: body.card_id,
     accountId: body.account_id,
+    category: body.category,
+    installmentId: body.installment_id,
     tags: body.tags,
   }));
 
@@ -49,7 +76,7 @@ export const transactionListQuerySchema = z.object({ competence_month: competenc
 export const transactionRowSchema = z
   .object({
     id: z.uuid(),
-    type: z.literal("correction"),
+    type: transactionTypeSchema,
     origin: z.literal("MANUAL"),
     confidence_level: z.enum(["high", "reduced", "undefined"]),
     account_id: z.uuid().nullable(),
@@ -61,6 +88,7 @@ export const transactionRowSchema = z
     description: z.string(),
     merchant: z.string(),
     location: z.string().nullable(),
+    category: categoryNameSchema.nullable(),
     tags: z.array(z.string()),
     created_at: z.date(),
     updated_at: z.date(),
@@ -79,12 +107,37 @@ export const transactionRowSchema = z
     description: row.description,
     merchant: row.merchant,
     location: row.location,
+    category: row.category,
     tags: row.tags,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
 
-export type NewCorrection = z.output<typeof createCorrectionBodySchema>;
+export const categoryDayTotalRowSchema = z
+  .object({
+    category: categoryNameSchema,
+    purchase_date: z.string(),
+    total: centsField(),
+  })
+  .transform((row) => ({
+    category: row.category,
+    purchaseDate: row.purchase_date,
+    totalCents: row.total,
+  }));
+
+export type NewTransaction = z.output<typeof createTransactionBodySchema>;
+export type TransactionType = z.output<typeof transactionTypeSchema>;
 export type Transaction = z.output<typeof transactionRowSchema>;
+export type CategoryDayTotal = z.output<typeof categoryDayTotalRowSchema>;
+
+// Values from the statement service and the card repository, not from the HTTP body.
+export interface StatementPaymentInput extends Omit<NewTransaction, "type" | "direction" | "installmentId"> {
+  type: "statement_payment";
+}
+
+function signedAmount(body: { type: "normal" | "correction"; direction: "expense" | "income" | null; amount: number }) {
+  if (body.type === "correction") return body.amount;
+  return body.direction === "expense" ? -body.amount : body.amount;
+}
 
 const UNKNOWN_MERCHANT = "Não identificado";

@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, createContainer } from "@/app";
 import { createPgliteDb, migrate, type PgliteDb } from "@/infra/db";
 import type { ObjectStorage } from "@/shared/types";
-import { TEST_JWT_SECRET, USER_A, tokenFor } from "@/app/tests/support/test-app.support";
+import {
+  DEFAULT_TODAY,
+  TEST_JWT_SECRET,
+  USER_A,
+  createFixedClock,
+  tokenFor,
+} from "@/app/tests/support/test-app.support";
 import { buildStatementPdf } from "@/app/tests/support/statement-pdf.support";
 
 const failingStorage: ObjectStorage = {
@@ -23,7 +29,14 @@ describe("FS-15: a storage failure ends the upload as a Result, not a 500", () =
   });
 
   it("answers 503 storage-failed and writes no import row", async () => {
-    const app = createApp(createContainer({ db, jwtSecret: TEST_JWT_SECRET, storage: failingStorage }));
+    const app = createApp(
+      createContainer({
+        db,
+        jwtSecret: TEST_JWT_SECRET,
+        storage: failingStorage,
+        clock: createFixedClock(DEFAULT_TODAY),
+      }),
+    );
     const form = new FormData();
     const bytes = buildStatementPdf(["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]);
     form.append("file", new File([bytes], "extrato.pdf", { type: "application/pdf" }));

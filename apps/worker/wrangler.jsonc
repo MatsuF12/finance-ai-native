@@ -11,5 +11,8 @@
     "OLLAMA_BASE_URL": "",
     "OLLAMA_MODEL": "",
     "FALLBACK_PROVIDER": "",
+    "API_BASE_URL": "",
   },
+  // Budget close: runs daily at 00:10 in Brasilia (03:10 UTC). Calls POST /budget/close on the API.
+  "triggers": { "crons": ["10 3 * * *"] },
 }

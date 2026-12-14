@@ -1,21 +1,21 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import {
-  createCorrectionBodySchema,
+  createTransactionBodySchema,
   formatCentsToDecimal,
   transactionIdParamSchema,
   transactionListQuerySchema,
-  type Transaction,
 } from "@/domains/finance";
 import type { Container } from "@/app/container";
 import { createRequireAuth, type AuthEnv } from "@/app/middleware/auth.middleware";
+import { presentTransaction } from "@/app/presenters/finance.presenter";
 
 export function createTransactionsRoute(container: Container) {
   return new Hono<AuthEnv>()
     .use(createRequireAuth({ jwtSecret: container.jwtSecret, users: container.users }))
-    .post("/", zValidator("json", createCorrectionBodySchema), async (c) => {
-      const result = await container.transactions.createCorrection(c.get("userId"), c.req.valid("json"));
-      if (!result.ok) return c.json({ error: result.error }, 404);
+    .post("/", zValidator("json", createTransactionBodySchema), async (c) => {
+      const result = await container.transactions.createTransaction(c.get("userId"), c.req.valid("json"));
+      if (!result.ok) return c.json({ error: result.error }, statusOf(result.error));
       return c.json(presentTransaction(result.value), 201);
     })
     .get("/", zValidator("query", transactionListQuerySchema), async (c) => {
@@ -34,23 +34,8 @@ export function createTransactionsRoute(container: Container) {
     });
 }
 
-function presentTransaction(transaction: Transaction) {
-  return {
-    id: transaction.id,
-    type: transaction.type,
-    origin: transaction.origin,
-    confidence_level: transaction.confidenceLevel,
-    description: transaction.description,
-    merchant: transaction.merchant,
-    amount: formatCentsToDecimal(transaction.amountCents),
-    purchase_date: transaction.purchaseDate,
-    competence_month: transaction.competenceMonth,
-    statement_period: transaction.statementPeriod,
-    account_id: transaction.accountId,
-    card_id: transaction.cardId,
-    location: transaction.location,
-    tags: transaction.tags,
-    created_at: transaction.createdAt.toISOString(),
-    updated_at: transaction.updatedAt.toISOString(),
-  };
+function statusOf(error: string): 404 | 409 | 422 {
+  if (error === "statement-period-mismatch") return 422;
+  if (error === "installment-already-paid") return 409;
+  return 404;
 }

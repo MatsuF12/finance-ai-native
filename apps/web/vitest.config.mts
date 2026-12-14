@@ -9,6 +9,6 @@ export default defineConfig({
     jsx: { runtime: "automatic" },
   },
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 });

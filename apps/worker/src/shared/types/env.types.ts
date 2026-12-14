@@ -14,4 +14,5 @@ export interface Env {
   OLLAMA_MODEL?: string;
   FALLBACK_PROVIDER?: string;
   WORKER_SHARED_SECRET?: string;
+  API_BASE_URL?: string;
 }

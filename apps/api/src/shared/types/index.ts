@@ -25,3 +25,8 @@ export type ExtractError = "unreadable-pdf" | "no-text-layer" | "no-transactions
 export interface ExtractSource {
   extract(bytes: Uint8Array): Promise<Result<ExtractedStatement, ExtractError>>;
 }
+
+// Injected so date rules (budget window end, pace) are testable with a fixed day.
+export interface Clock {
+  today(): string;
+}
