@@ -8,7 +8,7 @@ import {
   signToken,
   type TestApp,
 } from "@/app/tests/support/test-app.support";
-import { uploadStatement } from "@/app/tests/support/statement-pdf.support";
+import { stageAndConfirm } from "@/app/tests/support/statement-pdf.support";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const USER_B = "22222222-2222-4222-8222-222222222222";
@@ -24,6 +24,7 @@ const PROTECTED_ROUTES: [string, string][] = [
   ["POST", "/transactions"],
   ["GET", `/transactions/${UNKNOWN_ACCOUNT_ID}`],
   ["POST", "/imports"],
+  ["POST", "/imports/batch/confirm"],
   ["GET", `/imports/${UNKNOWN_ACCOUNT_ID}`],
 ];
 
@@ -132,9 +133,10 @@ describe("FS-20: multi-tenant auth from day one", () => {
   });
 
   it("FS-20 negative test: user B cannot read, review, categorize or complete A's PDF import (404)", async () => {
-    const imported = (await (
-      await uploadStatement(testApp, USER_A, ["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"])
-    ).json()) as { id: string; lines: { id: string }[] };
+    const imported = await stageAndConfirm(testApp, USER_A, [
+      "05/11/2026 PADARIA CENTRAL -42,50",
+      "Total da fatura -42,50",
+    ]);
     const lineId = imported.lines[0]?.id ?? "";
 
     const read = await callApi(testApp, USER_B, "GET", `/imports/${imported.id}`);

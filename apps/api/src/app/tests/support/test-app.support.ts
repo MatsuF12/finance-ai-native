@@ -2,13 +2,15 @@ import { SignJWT } from "jose";
 import { createPgliteDb, migrate } from "@/infra/db";
 import { createMemoryObjectStorage } from "@/infra/storage";
 import { createApp, createContainer } from "@/app";
-import type { Clock } from "@/shared/types";
+import { createTransferBodySchema } from "@/domains/finance";
+import type { Clock, ExtractSource } from "@/shared/types";
+import { createFakeInference, type FakeInference } from "@/app/tests/support/inference.support";
 
 // Every test runs on this day unless it asks for another one (dates before it are past, dates after it are future).
 export const DEFAULT_TODAY = "2026-12-01";
 
 export const TEST_JWT_SECRET = "test-only-secret-with-more-than-32-characters";
-export const TEST_WORKER_SECRET = "test-only-worker-secret";
+export const TEST_CRON_SECRET = "test-only-cron-secret";
 export const USER_A = "11111111-1111-4111-8111-111111111111";
 export const USER_B = "22222222-2222-4222-8222-222222222222";
 
@@ -32,15 +34,25 @@ export function createFixedClock(day: string): FixedClock {
   };
 }
 
-export async function createTestApp(options: { today?: string } = {}) {
+export async function createTestApp(
+  options: { today?: string; inference?: FakeInference; extractSource?: ExtractSource } = {},
+) {
   const db = createPgliteDb();
   await migrate(db);
   const storage = createMemoryObjectStorage();
   const clock = createFixedClock(options.today ?? DEFAULT_TODAY);
-  const app = createApp(
-    createContainer({ db, jwtSecret: TEST_JWT_SECRET, storage, clock, workerSecret: TEST_WORKER_SECRET }),
-  );
-  return { app, db, storage, clock };
+  const inference = options.inference ?? createFakeInference();
+  const container = createContainer({
+    db,
+    jwtSecret: TEST_JWT_SECRET,
+    storage,
+    clock,
+    inference,
+    cronSecret: TEST_CRON_SECRET,
+    extractSource: options.extractSource,
+  });
+  const app = createApp(container);
+  return { app, db, storage, clock, container, inference };
 }
 
 export type TestApp = Awaited<ReturnType<typeof createTestApp>>;
@@ -76,7 +88,15 @@ export async function countRows(testApp: TestApp, table: CountedTable): Promise<
 }
 
 type CountedTable =
-  "card" | '"transaction"' | "pdf_import" | "pdf_import_line" | "category_history" | "installment_plan" | "installment";
+  | "card"
+  | '"transaction"'
+  | "transfer"
+  | "pdf_import"
+  | "pdf_import_line"
+  | "category_history"
+  | "installment_plan"
+  | "installment"
+  | "statement";
 
 export function cardPayload(overrides: Record<string, unknown> = {}) {
   return { name: "Cartão", closing_day: 3, due_day: 10, ...overrides };
@@ -93,8 +113,8 @@ export function correctionPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-export async function createAccountFor(testApp: TestApp, userId: string): Promise<string> {
-  const response = await callApi(testApp, userId, "POST", "/accounts", { name: "Conta corrente" });
+export async function createAccountFor(testApp: TestApp, userId: string, name = "Conta corrente"): Promise<string> {
+  const response = await callApi(testApp, userId, "POST", "/accounts", { name });
   return ((await response.json()) as { id: string }).id;
 }
 
@@ -110,9 +130,9 @@ export async function setReserveBalance(testApp: TestApp, userId: string, amount
   await testApp.db.query(`UPDATE budget SET reserve_balance = $2 WHERE user_id = $1`, [userId, amount]);
 }
 
-// The worker cron calls this route with the shared secret, not a user token.
-export async function closeBudgets(testApp: TestApp, secret = TEST_WORKER_SECRET) {
-  return testApp.app.request("/budget/close", { method: "POST", headers: { "x-worker-secret": secret } });
+// The worker cron calls this route with the cron secret, not a user token.
+export async function closeBudgets(testApp: TestApp, secret = TEST_CRON_SECRET) {
+  return testApp.app.request("/budget/close", { method: "POST", headers: { "x-cron-secret": secret } });
 }
 
 export async function postCorrectionFor(testApp: TestApp, userId: string, overrides: Record<string, unknown>) {
@@ -148,4 +168,60 @@ export function categoryOf(dashboard: DashboardBody, category: string) {
   const position = dashboard.categories.find((item) => item.category === category);
   if (position === undefined) throw new Error(`${category} budget missing from dashboard`);
   return position;
+}
+
+export function transferLegPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    direction: "out",
+    description: "Transferência",
+    amount: "500.00",
+    purchase_date: "2026-11-05",
+    ...overrides,
+  };
+}
+
+// Posts a leg through the transfer service (the posting rule that moves the balance), not over HTTP.
+export function transferLegInput(overrides: Record<string, unknown> = {}) {
+  return createTransferBodySchema.parse(transferLegPayload(overrides));
+}
+
+export async function postTransferLeg(testApp: TestApp, userId: string, overrides: Record<string, unknown> = {}) {
+  const result = await testApp.container.transfers.register(userId, transferLegInput(overrides));
+  if (!result.ok) throw new Error(`transfer leg refused: ${result.error}`);
+  return result.value;
+}
+
+// Runs the pairing job for one user and returns how many pairs it formed.
+export async function runTransferPairing(testApp: TestApp, userId: string): Promise<number> {
+  const response = await callApi(testApp, userId, "POST", "/transfers/pairing");
+  return ((await response.json()) as { pairs: number }).pairs;
+}
+
+export interface TransferBody {
+  id: string;
+  type: "internal" | "external" | null;
+  status: "pending" | "matched" | "confirmed";
+  classification_origin: "inferred" | "manual" | "pending";
+  amount: string;
+  outflow_transaction_id: string | null;
+  inflow_transaction_id: string | null;
+}
+
+export async function listTransfersFor(testApp: TestApp, userId: string): Promise<TransferBody[]> {
+  return (await (await callApi(testApp, userId, "GET", "/transfers")).json()) as TransferBody[];
+}
+
+export async function balanceOf(testApp: TestApp, userId: string, accountId: string): Promise<string> {
+  const response = await callApi(testApp, userId, "GET", `/accounts/${accountId}`);
+  return ((await response.json()) as { actual_balance: string }).actual_balance;
+}
+
+export async function projectedBalanceOf(testApp: TestApp, userId: string, accountId: string): Promise<string> {
+  const response = await callApi(testApp, userId, "GET", `/accounts/${accountId}`);
+  return ((await response.json()) as { projected_balance: string }).projected_balance;
+}
+
+export async function monthTransactionsFor(testApp: TestApp, userId: string, competenceMonth: string) {
+  const response = await callApi(testApp, userId, "GET", `/transactions?competence_month=${competenceMonth}`);
+  return (await response.json()) as { total: string; transactions: { type: string }[] };
 }

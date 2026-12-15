@@ -4,8 +4,10 @@ import {
   type CategoryBudget,
   type CategoryPosition,
   type Dashboard,
+  type FinancialSummary,
   type Installment,
   type Transaction,
+  type Transfer,
 } from "@/domains/finance";
 
 export function presentTransaction(transaction: Transaction) {
@@ -27,6 +29,18 @@ export function presentTransaction(transaction: Transaction) {
     tags: transaction.tags,
     created_at: transaction.createdAt.toISOString(),
     updated_at: transaction.updatedAt.toISOString(),
+  };
+}
+
+export function presentTransfer(transfer: Transfer) {
+  return {
+    id: transfer.id,
+    type: transfer.type,
+    status: transfer.status,
+    classification_origin: transfer.classificationOrigin,
+    amount: formatCentsToDecimal(transfer.amountCents),
+    outflow_transaction_id: transfer.outflowTransactionId,
+    inflow_transaction_id: transfer.inflowTransactionId,
   };
 }
 
@@ -70,6 +84,18 @@ export function presentDashboard(dashboard: Dashboard) {
     transactions: dashboard.transactions.map(presentTransaction),
     commitments: dashboard.commitments.map(presentInstallment),
     categories: dashboard.categories.map(presentCategoryPosition),
+  };
+}
+
+export function presentSummary(summary: FinancialSummary) {
+  return {
+    id: summary.id,
+    summary_date: summary.summaryDate,
+    competence_month: summary.competenceMonth,
+    spend_left: formatCentsToDecimal(summary.spendLeftCents),
+    month_total: formatCentsToDecimal(summary.monthTotalCents),
+    commitments_total: formatCentsToDecimal(summary.commitmentsCents),
+    reserve_balance: formatCentsToDecimal(summary.reserveBalanceCents),
   };
 }
 

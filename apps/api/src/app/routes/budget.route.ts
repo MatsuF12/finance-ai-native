@@ -3,15 +3,16 @@ import { Hono } from "hono";
 import { budgetPeriodBodySchema, categoryBudgetBodySchema, categoryBudgetParamSchema } from "@/domains/finance";
 import type { Container } from "@/app/container";
 import { createRequireAuth, type AuthEnv } from "@/app/middleware/auth.middleware";
-import { hasValidWorkerSecret } from "@/app/middleware/worker-secret.middleware";
+import { hasValidCronSecret } from "@/app/middleware/cron-secret.middleware";
 import { presentCategoryBudget, presentPeriod } from "@/app/presenters/finance.presenter";
 
 export function createBudgetRoute(container: Container) {
   return (
     new Hono<AuthEnv>()
       // Worker route. It sits before the JWT middleware below, because the cron has no user.
+      // shortcut: no rate limit in-process, add network restriction or edge limit before deploy
       .post("/close", async (c) => {
-        if (!(await hasValidWorkerSecret(c.req.raw, container.workerSecret))) {
+        if (!(await hasValidCronSecret(c.req.raw, container.cronSecret))) {
           return c.json({ error: "unauthorized" }, 401);
         }
         const result = await container.budgetClose.closeAll();

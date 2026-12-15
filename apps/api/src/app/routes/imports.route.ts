@@ -2,15 +2,19 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import {
+  batchConfirmBodySchema,
   categoryBodySchema,
+  counterpartBodySchema,
   formatCentsToDecimal,
   importIdParamSchema,
   importLineParamSchema,
   MAX_PDF_UPLOAD_BYTES,
+  originalFilenameSchema,
   uploadFormSchema,
   type CreateImportError,
   type PdfImport,
   type PdfImportLine,
+  type PdfImportRecord,
 } from "@/domains/finance";
 import type { Container } from "@/app/container";
 import { createRequireAuth, type AuthEnv } from "@/app/middleware/auth.middleware";
@@ -19,11 +23,22 @@ export function createImportsRoute(container: Container) {
   return new Hono<AuthEnv>()
     .use(createRequireAuth({ jwtSecret: container.jwtSecret, users: container.users }))
     .post("/", zValidator("form", uploadFormSchema), async (c) => {
-      const { file } = c.req.valid("form");
+      const { file, account_id } = c.req.valid("form");
+      const filename = originalFilenameSchema.safeParse(file.name);
+      if (!filename.success) return c.json({ error: "invalid-filename" }, 400);
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const result = await container.pdfImports.create(c.get("userId"), { contentType: file.type, bytes });
+      const result = await container.pdfImports.create(c.get("userId"), {
+        contentType: file.type,
+        bytes,
+        accountId: account_id,
+        originalFilename: filename.data,
+      });
       if (!result.ok) return c.json(createErrorBody(result.error), CREATE_ERROR_STATUS[result.error]);
       return c.json(presentImport(result.value), 201);
+    })
+    .get("/", async (c) => {
+      const records = await container.pdfImports.list(c.get("userId"));
+      return c.json(records.map(presentImportSummary));
     })
     .get("/:id", zValidator("param", importIdParamSchema), async (c) => {
       const result = await container.pdfImports.getById(c.get("userId"), c.req.valid("param").id);
@@ -48,19 +63,56 @@ export function createImportsRoute(container: Container) {
         return c.json(presentImport(result.value));
       },
     )
+    .put(
+      "/:id/lines/:lineId/counterpart",
+      zValidator("param", importLineParamSchema),
+      zValidator("json", counterpartBodySchema),
+      async (c) => {
+        const { id, lineId } = c.req.valid("param");
+        const { counterpart_account_id } = c.req.valid("json");
+        const result = await container.pdfImports.confirmCounterpart(
+          c.get("userId"),
+          id,
+          lineId,
+          counterpart_account_id,
+        );
+        if (!result.ok) return c.json({ error: result.error }, result.error === "invalid-status" ? 409 : 404);
+        return c.json(presentImport(result.value));
+      },
+    )
     .post("/:id/complete", zValidator("param", importIdParamSchema), async (c) => {
-      const result = await container.pdfImports.complete(c.get("userId"), c.req.valid("param").id);
+      const userId = c.get("userId");
+      const result = await container.pdfImports.complete(userId, c.req.valid("param").id);
       if (!result.ok) return c.json({ error: result.error }, result.error === "import-not-found" ? 404 : 409);
+      // Pairs legs across files in the same session (FS-47, decision 2026-12-10 23:48).
+      await container.transfers.runFallback(userId);
       return c.json(presentImport(result.value));
+    })
+    .post("/batch/confirm", zValidator("json", batchConfirmBodySchema), async (c) => {
+      const userId = c.get("userId");
+      const result = await container.pdfImports.confirmBatch(userId, c.req.valid("json").import_ids);
+      if (!result.ok) return c.json({ error: result.error }, 404);
+      return c.json(
+        result.value.map((entry) => ({ ...presentImport(entry.import), extraction_error: entry.extractionError })),
+      );
     });
+}
+
+function presentImportSummary(item: PdfImportRecord) {
+  return {
+    id: item.id,
+    original_filename: item.originalFilename,
+    byte_size: item.byteSize,
+    content_type: item.contentType,
+    status: item.status,
+    created_at: item.createdAt.toISOString(),
+  };
 }
 
 function presentImport(item: PdfImport) {
   return {
-    id: item.id,
-    status: item.status,
+    ...presentImportSummary(item),
     statement_total: item.statementTotalCents === null ? null : formatCentsToDecimal(item.statementTotalCents),
-    created_at: item.createdAt.toISOString(),
     lines: item.lines.map(presentLine),
   };
 }
@@ -76,6 +128,9 @@ function presentLine(line: PdfImportLine) {
     reviewed: line.reviewed,
     suggested_category: line.suggestedCategory,
     category: line.category,
+    counterpart_account_id: line.counterpartAccountId,
+    counterpart_name: line.counterpartName,
+    counterpart_status: line.counterpartStatus,
   };
 }
 
@@ -86,21 +141,15 @@ function createErrorBody(error: CreateImportError) {
 const CREATE_ERROR_STATUS: Record<CreateImportError, ContentfulStatusCode> = {
   "unsupported-modality": 415,
   "file-too-large": 413,
+  "account-not-found": 404,
   "duplicate-import": 409,
   "storage-failed": 503,
-  "unreadable-pdf": 422,
-  "no-text-layer": 422,
-  "no-transactions": 422,
-  "invalid-statement-line": 422,
 };
 
 const CREATE_ERROR_MESSAGES: Record<CreateImportError, string> = {
   "unsupported-modality": "Só PDF é aceito na importação.",
   "file-too-large": `O arquivo passa do limite de ${MAX_PDF_UPLOAD_BYTES / (1024 * 1024)} MB.`,
+  "account-not-found": "Conta não encontrada.",
   "duplicate-import": "Este PDF já foi importado.",
   "storage-failed": "Não foi possível guardar o arquivo. Tente de novo.",
-  "unreadable-pdf": "Não foi possível ler o arquivo como PDF.",
-  "no-text-layer": "PDF sem texto extraível, provavelmente escaneado. OCR não existe no MVP.",
-  "no-transactions": "Nenhuma linha de lançamento foi encontrada no PDF.",
-  "invalid-statement-line": "Uma linha do extrato tem data ou valor inválido.",
 };

@@ -10,6 +10,7 @@ import {
   tokenFor,
 } from "@/app/tests/support/test-app.support";
 import { buildStatementPdf } from "@/app/tests/support/statement-pdf.support";
+import { createFakeInference } from "@/app/tests/support/inference.support";
 
 const failingStorage: ObjectStorage = {
   put: () => Promise.reject(new Error("R2 unavailable")),
@@ -35,17 +36,21 @@ describe("FS-15: a storage failure ends the upload as a Result, not a 500", () =
         jwtSecret: TEST_JWT_SECRET,
         storage: failingStorage,
         clock: createFixedClock(DEFAULT_TODAY),
+        inference: createFakeInference(),
       }),
     );
+    const headers = { Authorization: `Bearer ${await tokenFor(USER_A)}` };
+    const account = await app.request("/accounts", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Conta corrente" }),
+    });
     const form = new FormData();
     const bytes = buildStatementPdf(["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]);
     form.append("file", new File([bytes], "extrato.pdf", { type: "application/pdf" }));
+    form.append("account_id", ((await account.json()) as { id: string }).id);
 
-    const response = await app.request("/imports", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${await tokenFor(USER_A)}` },
-      body: form,
-    });
+    const response = await app.request("/imports", { method: "POST", headers, body: form });
 
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: "storage-failed" });

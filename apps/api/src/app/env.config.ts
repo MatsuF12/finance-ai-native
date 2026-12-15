@@ -5,6 +5,8 @@ export interface Config {
   supabaseJwtSecret: string;
   port: number;
   workerSecret?: string;
+  cronSecret?: string;
+  workerBaseUrl?: string;
   r2?: { accountId: string; bucket: string; accessKeyId: string; secretAccessKey: string };
 }
 
@@ -34,6 +36,8 @@ const configSchema = z
     R2_ACCESS_KEY_ID: optionalVar,
     R2_SECRET_ACCESS_KEY: optionalVar,
     WORKER_SHARED_SECRET: optionalVar,
+    CRON_SECRET: optionalVar,
+    WORKER_BASE_URL: optionalVar,
     NODE_ENV: z.string().optional(),
   })
   .superRefine((env, ctx) => {
@@ -52,6 +56,8 @@ const configSchema = z
     supabaseJwtSecret: env.SUPABASE_JWT_SECRET,
     port: env.PORT,
     workerSecret: env.WORKER_SHARED_SECRET,
+    cronSecret: env.CRON_SECRET,
+    workerBaseUrl: env.WORKER_BASE_URL,
     r2: toR2Config(env),
   }));
 

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { categoryNameSchema } from "@/domains/finance/types/category.types";
 import { centsField, competenceMonthField, nullableField } from "@/domains/finance/types/field.types";
 
-const transactionTypeSchema = z.enum(["normal", "correction", "statement_payment"]);
+const transactionTypeSchema = z.enum(["normal", "correction", "statement_payment", "transfer"]);
 
 // normal: the user states the direction and the amount is positive; the stored sign follows (FS-11).
 // correction: the amount is signed and keeps the sign that corrects (ADR-008).
@@ -77,7 +77,7 @@ export const transactionRowSchema = z
   .object({
     id: z.uuid(),
     type: transactionTypeSchema,
-    origin: z.literal("MANUAL"),
+    origin: z.enum(["MANUAL", "PDF"]),
     confidence_level: z.enum(["high", "reduced", "undefined"]),
     account_id: z.uuid().nullable(),
     card_id: z.uuid().nullable(),
@@ -90,6 +90,7 @@ export const transactionRowSchema = z
     location: z.string().nullable(),
     category: categoryNameSchema.nullable(),
     tags: z.array(z.string()),
+    counts_as_spend: z.boolean(),
     created_at: z.date(),
     updated_at: z.date(),
   })
@@ -109,6 +110,7 @@ export const transactionRowSchema = z
     location: row.location,
     category: row.category,
     tags: row.tags,
+    countsAsSpend: row.counts_as_spend,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
@@ -130,9 +132,13 @@ export type TransactionType = z.output<typeof transactionTypeSchema>;
 export type Transaction = z.output<typeof transactionRowSchema>;
 export type CategoryDayTotal = z.output<typeof categoryDayTotalRowSchema>;
 
-// Values from the statement service and the card repository, not from the HTTP body.
+// Values from the statement service and the transfer service, not from the HTTP body.
 export interface StatementPaymentInput extends Omit<NewTransaction, "type" | "direction" | "installmentId"> {
   type: "statement_payment";
+}
+
+export interface TransferLegInput extends Omit<NewTransaction, "type" | "direction" | "installmentId"> {
+  type: "transfer";
 }
 
 function signedAmount(body: { type: "normal" | "correction"; direction: "expense" | "income" | null; amount: number }) {
@@ -140,4 +146,4 @@ function signedAmount(body: { type: "normal" | "correction"; direction: "expense
   return body.direction === "expense" ? -body.amount : body.amount;
 }
 
-const UNKNOWN_MERCHANT = "Não identificado";
+export const UNKNOWN_MERCHANT = "Não identificado";

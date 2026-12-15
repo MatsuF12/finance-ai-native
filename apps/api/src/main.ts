@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { createApp, createContainer, loadConfig } from "@/app";
 import { createSystemClock } from "@/infra/clock";
 import { createPgDb, migrate } from "@/infra/db";
+import { createWorkerInference } from "@/infra/inference";
 import { selectObjectStorage } from "@/infra/storage";
 
 const config = loadConfig(process.env);
@@ -15,7 +16,8 @@ const app = createApp(
     jwtSecret: config.supabaseJwtSecret,
     storage,
     clock: createSystemClock(),
-    workerSecret: config.workerSecret,
+    inference: createWorkerInference({ baseUrl: config.workerBaseUrl, secret: config.workerSecret }),
+    cronSecret: config.cronSecret,
   }),
 );
 

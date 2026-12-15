@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { callApi, countRows, createTestApp, USER_A, type TestApp } from "@/app/tests/support/test-app.support";
-import { uploadStatement } from "@/app/tests/support/statement-pdf.support";
-
-interface ImportedBody {
-  id: string;
-  status: string;
-  lines: { id: string; line_position: number; amount: string; flagged: boolean; reviewed: boolean }[];
-}
+import {
+  callApi,
+  countRows,
+  createAccountFor,
+  createTestApp,
+  USER_A,
+  type TestApp,
+} from "@/app/tests/support/test-app.support";
+import { buildStatementPdf, stageAndConfirm, type BatchedImport } from "@/app/tests/support/statement-pdf.support";
 
 describe("FS-38: text-layer extraction and statement audit", () => {
   let testApp: TestApp;
@@ -22,7 +23,7 @@ describe("FS-38: text-layer extraction and statement audit", () => {
   it("zero difference between the sum of lines and the total passes the audit", async () => {
     const body = await importJson(["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]);
 
-    expect(body.status).toBe("audit_pending");
+    expect(body.status).toBe("under_review");
     expect(body.lines.every((line) => !line.flagged)).toBe(true);
   });
 
@@ -48,6 +49,30 @@ describe("FS-38: text-layer extraction and statement audit", () => {
     expect(await complete(body.id)).toMatchObject({ status: 200 });
   });
 
+  it("FS-38 negative test: a line with no account blocks completion, goes back to review, and writes no transaction", async () => {
+    // The first account call creates the user row that the import's foreign key needs.
+    await createAccountFor(testApp, USER_A, "Corrente");
+    const created = await testApp.container.pdfImports.create(USER_A, {
+      contentType: "application/pdf",
+      bytes: buildStatementPdf(["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]),
+      accountId: null,
+      originalFilename: null,
+    });
+    if (!created.ok) throw new Error(created.error);
+
+    const batch = await testApp.container.pdfImports.confirmBatch(USER_A, [created.value.id]);
+
+    expect(batch.ok && batch.value[0]?.import.status).toBe("under_review");
+    expect(await testApp.container.pdfImports.complete(USER_A, created.value.id)).toMatchObject({
+      ok: false,
+      error: "review-pending",
+    });
+    expect(await countRows(testApp, '"transaction"')).toBe(0);
+    const after = await testApp.container.pdfImports.getById(USER_A, created.value.id);
+    expect(after).toMatchObject({ ok: true, value: { status: "under_review" } });
+    expect(after.ok && after.value.lines.map((line) => [line.flagged, line.reviewed])).toEqual([[true, false]]);
+  });
+
   it("FS-38 negative test: two identical same-day lines at different positions are both kept", async () => {
     const body = await importJson([
       "05/11/2026 PADARIA CENTRAL -42,50",
@@ -60,13 +85,9 @@ describe("FS-38: text-layer extraction and statement audit", () => {
   });
 
   it("FS-38 negative test: an impossible calendar date fails the whole import, nothing is staged", async () => {
-    const response = await uploadStatement(testApp, USER_A, [
-      "31/02/2026 PADARIA CENTRAL -42,50",
-      "Total da fatura -42,50",
-    ]);
+    const body = await importJson(["31/02/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]);
 
-    expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({ error: "invalid-statement-line" });
+    expect(body).toMatchObject({ status: "failed", extraction_error: "invalid-statement-line" });
     expect(await testApp.db.query("SELECT status FROM pdf_import")).toEqual([{ status: "failed" }]);
     expect(await countRows(testApp, "pdf_import_line")).toBe(0);
   });
@@ -78,10 +99,8 @@ describe("FS-38: text-layer extraction and statement audit", () => {
     expect(body.lines[0]).toMatchObject({ flagged: true });
   });
 
-  async function importJson(lines: string[]): Promise<ImportedBody> {
-    const response = await uploadStatement(testApp, USER_A, lines);
-    expect(response.status).toBe(201);
-    return (await response.json()) as ImportedBody;
+  async function importJson(lines: string[]): Promise<BatchedImport> {
+    return stageAndConfirm(testApp, USER_A, lines);
   }
 
   async function review(importId: string, lineId: string) {

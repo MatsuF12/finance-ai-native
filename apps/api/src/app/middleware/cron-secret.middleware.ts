@@ -1,5 +1,5 @@
-// The worker cron has no user, so it proves itself with the shared secret. The compare is constant-time.
-export async function hasValidWorkerSecret(request: Request, expected: string | undefined): Promise<boolean> {
+// The worker cron has no user, so it proves itself with the cron secret (ADR-046). The compare is constant-time.
+export async function hasValidCronSecret(request: Request, expected: string | undefined): Promise<boolean> {
   const provided = request.headers.get(SECRET_HEADER);
   if (!expected || provided === null) return false;
   const [expectedDigest, providedDigest] = await Promise.all([digest(expected), digest(provided)]);
@@ -19,4 +19,4 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return difference === 0;
 }
 
-const SECRET_HEADER = "x-worker-secret";
+const SECRET_HEADER = "x-cron-secret";

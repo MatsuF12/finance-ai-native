@@ -4,8 +4,10 @@ import { countRows, createTestApp, USER_A, type TestApp } from "@/app/tests/supp
 import {
   buildNoTextLayerPdf,
   buildStatementPdf,
+  confirmBatch,
   uploadFile,
   uploadStatement,
+  type BatchedImport,
 } from "@/app/tests/support/statement-pdf.support";
 
 const STATEMENT_LINES = [
@@ -25,13 +27,14 @@ describe("FS-10: transaction import via PDF statements", () => {
     await testApp.db.close();
   });
 
-  it("accepts a PDF statement and returns the extracted rows for review", async () => {
-    const response = await uploadStatement(testApp, USER_A, STATEMENT_LINES);
-    const body = (await response.json()) as { status: string; statement_total: string; lines: unknown[] };
+  it("stages the PDF on upload and returns its extracted rows after the batch confirmation", async () => {
+    const uploaded = await uploadStatement(testApp, USER_A, STATEMENT_LINES);
 
-    expect(response.status).toBe(201);
-    expect(body).toMatchObject({ status: "audit_pending", statement_total: "-192.50" });
-    expect(body.lines).toHaveLength(2);
+    expect(uploaded.status).toBe(201);
+    const { id } = (await uploaded.json()) as { id: string };
+    const [body] = (await (await confirmBatch(testApp, USER_A, [id])).json()) as BatchedImport[];
+    expect(body).toMatchObject({ status: "under_review", statement_total: "-192.50", extraction_error: null });
+    expect(body?.lines).toHaveLength(2);
     expect(await testApp.db.query("SELECT DISTINCT origin, confidence_level FROM pdf_import_line")).toEqual([
       { origin: "PDF", confidence_level: "high" },
     ]);
@@ -48,21 +51,24 @@ describe("FS-10: transaction import via PDF statements", () => {
     expect(testApp.storage.keys()).toEqual([]);
   });
 
-  it("rejects a scanned PDF (no text layer) with a clear message and no lines", async () => {
-    const response = await uploadFile(testApp, USER_A, buildNoTextLayerPdf(), "application/pdf");
-    const body = (await response.json()) as { error: string; message: string };
+  it("rejects a scanned PDF (no text layer) in the batch with its reason and no lines", async () => {
+    const uploaded = await uploadFile(testApp, USER_A, buildNoTextLayerPdf(), "application/pdf");
+    const { id } = (await uploaded.json()) as { id: string };
 
-    expect(response.status).toBe(422);
-    expect(body.error).toBe("no-text-layer");
-    expect(body.message).toContain("OCR");
+    const [body] = (await (await confirmBatch(testApp, USER_A, [id])).json()) as BatchedImport[];
+
+    expect(uploaded.status).toBe(201);
+    expect(body).toMatchObject({ status: "failed", extraction_error: "no-text-layer" });
     expect(await countRows(testApp, "pdf_import_line")).toBe(0);
   });
 
-  it("answers 422 for a file typed as PDF whose bytes are not a PDF", async () => {
-    const response = await uploadFile(testApp, USER_A, new TextEncoder().encode("not a pdf"), "application/pdf");
+  it("a file typed as PDF whose bytes are not a PDF fails in the batch as unreadable", async () => {
+    const uploaded = await uploadFile(testApp, USER_A, new TextEncoder().encode("not a pdf"), "application/pdf");
+    const { id } = (await uploaded.json()) as { id: string };
 
-    expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({ error: "unreadable-pdf" });
+    const [body] = (await (await confirmBatch(testApp, USER_A, [id])).json()) as BatchedImport[];
+
+    expect(body).toMatchObject({ status: "failed", extraction_error: "unreadable-pdf" });
   });
 
   it.each([

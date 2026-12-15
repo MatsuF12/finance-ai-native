@@ -4,13 +4,15 @@ import type { CardRepository } from "@/domains/finance/ports/card-repository.por
 import type { StatementRepository } from "@/domains/finance/ports/statement-repository.port";
 import type { TransactionRepository } from "@/domains/finance/ports/transaction-repository.port";
 import type { RunInTransaction } from "@/domains/finance/ports/unit-of-work.port";
+import type { ProjectionService } from "@/domains/finance/services/projection.service";
 import type { Transaction } from "@/domains/finance/types/transaction.types";
 import { firstOfMonth } from "@/domains/finance/utils/date.util";
 
 export interface StatementPaymentRequest {
   cardId: string;
   periodStart: string;
-  accountId: string;
+  // The account that pays. Null when the request names none and the card has no linked account (FS-41).
+  accountId: string | null;
   paidAt: string;
 }
 
@@ -26,6 +28,7 @@ interface StatementServiceDeps {
   cardsFor: (userId: string) => CardRepository;
   accountsFor: (userId: string) => AccountRepository;
   runInTransaction: RunInTransaction;
+  projection: ProjectionService;
 }
 
 // Paying a statement posts one outflow on the payment date. The purchases keep their own purchase dates,
@@ -36,11 +39,13 @@ export function createStatementService({
   cardsFor,
   accountsFor,
   runInTransaction,
+  projection,
 }: StatementServiceDeps): StatementService {
   return {
     async pay(userId, request) {
-      if ((await cardsFor(userId).findById(request.cardId)) === null) return { ok: false, error: "card-not-found" };
-      if ((await accountsFor(userId).findById(request.accountId)) === null) {
+      const card = await cardsFor(userId).findById(request.cardId);
+      if (card === null) return { ok: false, error: "card-not-found" };
+      if (request.accountId !== null && (await accountsFor(userId).findById(request.accountId)) === null) {
         return { ok: false, error: "account-not-found" };
       }
       if (await statementsFor(userId).existsFor(request.cardId, request.periodStart)) {
@@ -51,6 +56,7 @@ export function createStatementService({
       if (totalCents >= 0) return { ok: false, error: "nothing-to-pay" };
 
       // The payment and the statement row are written together, or not at all.
+      const payerId = request.accountId ?? card.accountId;
       const payment = await runInTransaction(async (repositories) => {
         const created = await repositories.transactionsFor(userId).insert({
           type: "statement_payment",
@@ -61,10 +67,13 @@ export function createStatementService({
           competenceMonth: firstOfMonth(request.paidAt),
           statementPeriod: null,
           cardId: null,
-          accountId: request.accountId,
+          accountId: payerId,
           category: null,
           tags: [],
         });
+        if (payerId !== null) {
+          await repositories.accountsFor(userId).adjustActualBalance(payerId, totalCents, request.paidAt);
+        }
         await repositories.statementsFor(userId).insert({
           cardId: request.cardId,
           periodStart: request.periodStart,
@@ -74,6 +83,9 @@ export function createStatementService({
         });
         return created;
       });
+      if (payerId !== null) await projection.refresh(userId, payerId);
+      // The linked account counts the card in its projection, so it must drop the paid cycle too (FS-45).
+      if (card.accountId !== null && card.accountId !== payerId) await projection.refresh(userId, card.accountId);
       return { ok: true, value: payment };
     },
   };

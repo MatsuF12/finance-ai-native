@@ -13,10 +13,16 @@ import {
   createInstallmentService,
   createPdfImportRepository,
   createPdfImportService,
+  createProjectionService,
   createStatementRepository,
+  createSummaryRepository,
+  createSummaryService,
+  listSummaryOwnerIds,
   createStatementService,
   createTransactionRepository,
   createTransactionService,
+  createTransferRepository,
+  createTransferService,
   type AccountService,
   type BudgetCloseService,
   type BudgetService,
@@ -25,12 +31,16 @@ import {
   type InstallmentService,
   type PdfImportService,
   type StatementService,
+  type SummaryService,
   type TransactionService,
+  type TransferService,
 } from "@/domains/finance";
 import type { RunInTransaction, TransactionalRepositories } from "@/domains/finance";
+import { createAssistantService, type AssistantService, type InferencePort } from "@/domains/ai";
+import { createAssistantTools } from "@/app/assistant/assistant-tools";
 import type { Db } from "@/infra/db";
 import { createUnpdfExtractSource } from "@/infra/extract";
-import type { Clock, ObjectStorage } from "@/shared/types";
+import type { Clock, ExtractSource, ObjectStorage } from "@/shared/types";
 
 export interface Container {
   jwtSecret: string;
@@ -38,15 +48,18 @@ export interface Container {
   accounts: AccountService;
   cards: CardService;
   transactions: TransactionService;
+  transfers: TransferService;
   pdfImports: PdfImportService;
   budgets: BudgetService;
   budgetClose: BudgetCloseService;
   installments: InstallmentService;
   statements: StatementService;
   dashboard: DashboardService;
+  summaries: SummaryService;
+  assistant: AssistantService;
   storage: ObjectStorage;
-  // Shared with the worker cron. Without it, the close route refuses every call.
-  workerSecret: string | undefined;
+  // Sent by the worker cron (ADR-046). Without it, the cron routes refuse every call.
+  cronSecret: string | undefined;
 }
 
 interface ContainerOptions {
@@ -54,54 +67,90 @@ interface ContainerOptions {
   jwtSecret: string;
   storage: ObjectStorage;
   clock: Clock;
-  workerSecret?: string;
+  inference: InferencePort;
+  cronSecret?: string;
+  extractSource?: ExtractSource;
 }
 
-export function createContainer({ db, jwtSecret, storage, clock, workerSecret }: ContainerOptions): Container {
+export function createContainer({
+  db,
+  jwtSecret,
+  storage,
+  clock,
+  inference,
+  cronSecret,
+  extractSource = createUnpdfExtractSource(),
+}: ContainerOptions): Container {
   const accountsFor = (userId: string) => createAccountRepository(db, userId);
   const cardsFor = (userId: string) => createCardRepository(db, userId);
   const installmentsFor = (userId: string) => createInstallmentRepository(db, userId);
+  const transfersFor = (userId: string) => createTransferRepository(db, userId);
+  const transactionsFor = (userId: string) => createTransactionRepository(db, userId);
+  const statementsFor = (userId: string) => createStatementRepository(db, userId);
+  const importsFor = (userId: string) => createPdfImportRepository(db, userId);
   const runInTransaction: RunInTransaction = (work) => db.withTransaction((tx) => work(repositoriesOn(tx)));
+  const projection = createProjectionService({ accountsFor, cardsFor, transactionsFor, installmentsFor, clock });
   const transactions = createTransactionService({
-    transactionsFor: (userId) => createTransactionRepository(db, userId),
+    transactionsFor,
     cardsFor,
     accountsFor,
     installmentsFor,
     runInTransaction,
+    projection,
   });
+  const transfers = createTransferService({ transfersFor, accountsFor, runInTransaction, projection });
   const budgets = createBudgetService({ repositoryFor: (userId) => createBudgetRepository(db, userId), clock });
-  const installments = createInstallmentService({ installmentsFor, cardsFor });
+  const installments = createInstallmentService({ installmentsFor, cardsFor, projection });
   const budgetClose = createBudgetCloseService({
     ownerIds: () => listBudgetOwnerIds(db),
     budgets,
     transactions,
     clock,
   });
+  const dashboard = createDashboardService({ transactions, budgets, installments, clock });
+  const summaries = createSummaryService({
+    ownerIds: () => listSummaryOwnerIds(db),
+    summariesFor: (userId) => createSummaryRepository(db, userId),
+    dashboard,
+    clock,
+  });
+  const pdfImports = createPdfImportService({
+    importsFor,
+    accountsFor,
+    storage,
+    extractSource,
+    runInTransaction,
+    projection,
+  });
+  const assistant = createAssistantService({
+    inference,
+    toolsFor: createAssistantTools({ pdfImports, transfers, dashboard, clock }),
+  });
 
   return {
     jwtSecret,
     users: createUserRepository(db),
     accounts: createAccountService(accountsFor),
-    cards: createCardService({ cardsFor, accountsFor }),
+    cards: createCardService({ cardsFor, accountsFor, projection }),
     transactions,
-    pdfImports: createPdfImportService({
-      importsFor: (userId) => createPdfImportRepository(db, userId),
-      storage,
-      extractSource: createUnpdfExtractSource(),
-    }),
+    transfers,
+    pdfImports,
+    assistant,
     budgets,
     budgetClose,
     installments,
     statements: createStatementService({
-      transactionsFor: (userId) => createTransactionRepository(db, userId),
-      statementsFor: (userId) => createStatementRepository(db, userId),
+      transactionsFor,
+      statementsFor,
       cardsFor,
       accountsFor,
       runInTransaction,
+      projection,
     }),
-    dashboard: createDashboardService({ transactions, budgets, installments, clock }),
+    dashboard,
+    summaries,
     storage,
-    workerSecret,
+    cronSecret,
   };
 }
 
@@ -111,5 +160,9 @@ function repositoriesOn(scope: Db): TransactionalRepositories {
     transactionsFor: (userId) => createTransactionRepository(scope, userId),
     statementsFor: (userId) => createStatementRepository(scope, userId),
     installmentsFor: (userId) => createInstallmentRepository(scope, userId),
+    transfersFor: (userId) => createTransferRepository(scope, userId),
+    accountsFor: (userId) => createAccountRepository(scope, userId),
+    cardsFor: (userId) => createCardRepository(scope, userId),
+    importsFor: (userId) => createPdfImportRepository(scope, userId),
   };
 }

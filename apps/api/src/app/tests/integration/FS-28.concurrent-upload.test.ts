@@ -31,8 +31,9 @@ describe("FS-28: concurrent identical uploads", () => {
     const repo = createPdfImportRepository(testApp.db, USER_A);
     const fileHash = "a".repeat(64);
 
-    const created = await repo.insert({ fileHash, r2Key: "pdf/first.pdf" });
-    const duplicate = await repo.insert({ fileHash, r2Key: "pdf/second.pdf" });
+    const metadata = { originalFilename: null, byteSize: 1, contentType: "application/pdf" };
+    const created = await repo.insert({ fileHash, r2Key: "pdf/first.pdf", accountId: null, ...metadata });
+    const duplicate = await repo.insert({ fileHash, r2Key: "pdf/second.pdf", accountId: null, ...metadata });
 
     expect(created).not.toBeNull();
     expect(duplicate).toBeNull();

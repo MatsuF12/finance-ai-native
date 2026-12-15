@@ -3,7 +3,12 @@ import { storeOriginalPdf } from "@/domains/finance";
 import type { ObjectStorage } from "@/shared/types";
 import { createMemoryObjectStorage } from "@/infra/storage";
 import { createTestApp, type TestApp } from "@/app/tests/support/test-app.support";
-import { buildNoTextLayerPdf, buildStatementPdf, uploadFile } from "@/app/tests/support/statement-pdf.support";
+import {
+  buildNoTextLayerPdf,
+  buildStatementPdf,
+  confirmBatch,
+  uploadFile,
+} from "@/app/tests/support/statement-pdf.support";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const PDF_BYTES = new TextEncoder().encode("%PDF-1.7 statement");
@@ -47,13 +52,17 @@ describe("FS-15: every imported PDF is stored before extraction (import flow)", 
     expect(response.status).toBe(201);
     const [key] = testApp.storage.keys();
     expect(key?.startsWith(`pdf/${USER_A}/`)).toBe(true);
+    const { id } = (await response.json()) as { id: string };
+    await confirmBatch(testApp, USER_A, [id]);
     expect(await testApp.storage.get(key ?? "")).toEqual(bytes);
   });
 
   it("keeps the original of a scanned PDF that extraction rejects", async () => {
-    const response = await uploadFile(testApp, USER_A, buildNoTextLayerPdf(), "application/pdf");
+    const uploaded = await uploadFile(testApp, USER_A, buildNoTextLayerPdf(), "application/pdf");
+    const { id } = (await uploaded.json()) as { id: string };
 
-    expect(response.status).toBe(422);
+    await confirmBatch(testApp, USER_A, [id]);
+
     expect(testApp.storage.keys()).toHaveLength(1);
   });
 });

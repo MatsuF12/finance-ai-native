@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { callApi, countRows, createTestApp, USER_A, type TestApp } from "@/app/tests/support/test-app.support";
-import { uploadStatement } from "@/app/tests/support/statement-pdf.support";
+import { stageAndConfirm } from "@/app/tests/support/statement-pdf.support";
 
 const STATEMENT_LINES = ["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"];
 
@@ -18,8 +18,8 @@ describe("FS-28: a retried confirmation does not write again", () => {
   });
 
   it("FS-28 negative test: a retried completion does not write a second set of lines", async () => {
-    const created = (await (await uploadStatement(testApp, USER_A, STATEMENT_LINES)).json()) as { id: string };
-    await callApi(testApp, USER_A, "POST", `/imports/${created.id}/complete`);
+    const created = await stageAndConfirm(testApp, USER_A, STATEMENT_LINES);
+    expect((await callApi(testApp, USER_A, "POST", `/imports/${created.id}/complete`)).status).toBe(200);
 
     const retry = await callApi(testApp, USER_A, "POST", `/imports/${created.id}/complete`);
 

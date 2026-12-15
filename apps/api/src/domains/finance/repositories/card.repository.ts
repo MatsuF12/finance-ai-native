@@ -27,6 +27,9 @@ export function createCardRepository(db: Db, userId: string): CardRepository {
     async list() {
       return parseCards(await db.query(LIST_CARDS_SQL, [userId]));
     },
+    async listByAccount(accountId) {
+      return parseCards(await db.query(LIST_CARDS_BY_ACCOUNT_SQL, [userId, accountId]));
+    },
     async findById(id) {
       const [card] = parseCards(await db.query(FIND_CARD_SQL, [userId, id]));
       return card ?? null;
@@ -45,4 +48,5 @@ function toNumeric(cents: number | null): string | null {
 const CARD_COLUMNS = `id, name, issuer, brand, account_id, closing_day, due_day, payment_day, actual_limit, configured_limit, created_at, updated_at`;
 const INSERT_CARD_SQL = `INSERT INTO card (user_id, name, issuer, brand, account_id, closing_day, due_day, payment_day, actual_limit, configured_limit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${CARD_COLUMNS}`;
 const LIST_CARDS_SQL = `SELECT ${CARD_COLUMNS} FROM card WHERE user_id = $1 ORDER BY created_at, id`;
+const LIST_CARDS_BY_ACCOUNT_SQL = `SELECT ${CARD_COLUMNS} FROM card WHERE user_id = $1 AND account_id = $2 ORDER BY created_at, id`;
 const FIND_CARD_SQL = `SELECT ${CARD_COLUMNS} FROM card WHERE user_id = $1 AND id = $2`;

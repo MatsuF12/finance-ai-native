@@ -25,6 +25,9 @@ export function createInstallmentRepository(db: Db, userId: string): Installment
     async listCommitments(window: CommitmentWindow) {
       return parseInstallments(await db.query(LIST_COMMITMENTS_SQL, [userId, window.from, window.until]));
     },
+    async listPlannedByCard(cardId) {
+      return parseInstallments(await db.query(LIST_PLANNED_BY_CARD_SQL, [userId, cardId]));
+    },
     async findById(id) {
       const [row] = parseInstallments(await db.query(FIND_INSTALLMENT_SQL, [userId, id]));
       return row ?? null;
@@ -55,6 +58,11 @@ const INSERT_PLAN_SQL = `WITH plan AS (
     inserted.planned_amount, inserted.planned_date, inserted.status
   FROM inserted JOIN plan ON plan.id = inserted.installment_plan_id
   ORDER BY inserted.number`;
+const LIST_PLANNED_BY_CARD_SQL = `SELECT i.id, i.installment_plan_id, p.description, i.number, p.installment_count,
+    i.planned_amount, to_char(i.planned_date, 'YYYY-MM-DD') AS planned_date, i.status
+  FROM installment i JOIN installment_plan p ON p.id = i.installment_plan_id
+  WHERE i.user_id = $1 AND p.card_id = $2 AND i.status = 'planned'
+  ORDER BY i.planned_date, i.id`;
 const FIND_INSTALLMENT_SQL = `SELECT i.id, i.installment_plan_id, p.description, i.number, p.installment_count,
     i.planned_amount, to_char(i.planned_date, 'YYYY-MM-DD') AS planned_date, i.status
   FROM installment i JOIN installment_plan p ON p.id = i.installment_plan_id

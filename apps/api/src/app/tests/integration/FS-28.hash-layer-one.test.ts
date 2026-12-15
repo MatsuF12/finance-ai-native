@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { countRows, createTestApp, USER_A, USER_B, type TestApp } from "@/app/tests/support/test-app.support";
-import { buildStatementPdf, uploadFile, uploadStatement } from "@/app/tests/support/statement-pdf.support";
+import {
+  buildStatementPdf,
+  stageAndConfirm,
+  uploadFile,
+  uploadStatement,
+} from "@/app/tests/support/statement-pdf.support";
 
 const STATEMENT_LINES = ["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"];
 
@@ -57,17 +62,16 @@ describe("FS-28: two-layer idempotency, layer 1 at PDF ingress", () => {
   });
 
   it("a failed import frees its hash, so the same file can be sent again", async () => {
-    // Failed imports free the hash (rule in the 0003 migration header). The same bad file fails again, not 409.
+    // Failed imports free the hash (rule in the 0003 migration header). The same file is staged again, not 409.
     const badLines = ["31/02/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"];
-    const first = await uploadStatement(testApp, USER_A, badLines);
+    const first = await stageAndConfirm(testApp, USER_A, badLines);
     const retry = await uploadStatement(testApp, USER_A, badLines);
 
-    expect(first.status).toBe(422);
-    expect(retry.status).toBe(422);
-    expect(await retry.json()).toMatchObject({ error: "invalid-statement-line" });
+    expect(first).toMatchObject({ status: "failed", extraction_error: "invalid-statement-line" });
+    expect(retry.status).toBe(201);
     expect(await testApp.db.query("SELECT status FROM pdf_import ORDER BY created_at")).toEqual([
       { status: "failed" },
-      { status: "failed" },
+      { status: "staged" },
     ]);
   });
 });

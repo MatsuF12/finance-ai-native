@@ -1,4 +1,5 @@
 export { formatCentsToDecimal, parseDecimalToCents } from "@/domains/finance/utils/money.util";
+export { firstOfMonth } from "@/domains/finance/utils/date.util";
 export type { AccountRepository } from "@/domains/finance/ports/account-repository.port";
 export type { CardRepository } from "@/domains/finance/ports/card-repository.port";
 export type { TransactionRepository } from "@/domains/finance/ports/transaction-repository.port";
@@ -7,7 +8,9 @@ export type { BudgetRepository } from "@/domains/finance/ports/budget-repository
 export type { InstallmentRepository } from "@/domains/finance/ports/installment-repository.port";
 export type { StatementRepository } from "@/domains/finance/ports/statement-repository.port";
 export type { RunInTransaction, TransactionalRepositories } from "@/domains/finance/ports/unit-of-work.port";
+export type { TransferRepository } from "@/domains/finance/ports/transfer-repository.port";
 export { createAccountRepository } from "@/domains/finance/repositories/account.repository";
+export { createTransferRepository } from "@/domains/finance/repositories/transfer.repository";
 export { createCardRepository } from "@/domains/finance/repositories/card.repository";
 export { createTransactionRepository } from "@/domains/finance/repositories/transaction.repository";
 export { createPdfImportRepository } from "@/domains/finance/repositories/pdf-import.repository";
@@ -23,7 +26,12 @@ export {
 export { createInstallmentService, type InstallmentService } from "@/domains/finance/services/installment.service";
 export { createBudgetCloseService, type BudgetCloseService } from "@/domains/finance/services/budget-close.service";
 export { createDashboardService, type DashboardService } from "@/domains/finance/services/dashboard.service";
+export { createSummaryService, type SummaryService } from "@/domains/finance/services/summary.service";
+export { createSummaryRepository, listSummaryOwnerIds } from "@/domains/finance/repositories/summary.repository";
+export type { FinancialSummary } from "@/domains/finance/types/summary.types";
 export { createAccountService, type AccountService } from "@/domains/finance/services/account.service";
+export { createProjectionService } from "@/domains/finance/services/projection.service";
+export { createTransferService, type TransferService } from "@/domains/finance/services/transfer.service";
 export { createCardService, type CardService } from "@/domains/finance/services/card.service";
 export {
   createTransactionService,
@@ -36,17 +44,29 @@ export {
   MAX_PDF_UPLOAD_BYTES,
   type CategoryError,
   type CompleteError,
+  type CounterpartError,
   type CreateImportError,
+  type ExtractStagedError,
   type PdfImportService,
   type PdfUpload,
   type ReviewError,
 } from "@/domains/finance/services/pdf-import.service";
 export {
   accountIdParamSchema,
+  accountListQuerySchema,
   createAccountBodySchema,
+  updateAccountBodySchema,
   type Account,
   type NewAccount,
 } from "@/domains/finance/types/account.types";
+export {
+  classifyTransferBodySchema,
+  createTransferBodySchema,
+  transferIdParamSchema,
+  type NewTransfer,
+  type Transfer,
+  type TransferType,
+} from "@/domains/finance/types/transfer.types";
 export { cardIdParamSchema, createCardBodySchema, type Card, type NewCard } from "@/domains/finance/types/card.types";
 export { categoryNameSchema, type CategoryName } from "@/domains/finance/types/category.types";
 export {
@@ -57,12 +77,16 @@ export {
   type Transaction,
 } from "@/domains/finance/types/transaction.types";
 export {
+  batchConfirmBodySchema,
   categoryBodySchema,
+  counterpartBodySchema,
   importIdParamSchema,
   importLineParamSchema,
+  originalFilenameSchema,
   uploadFormSchema,
   type PdfImport,
   type PdfImportLine,
+  type PdfImportRecord,
 } from "@/domains/finance/types/pdf-import.types";
 export {
   budgetPeriodBodySchema,

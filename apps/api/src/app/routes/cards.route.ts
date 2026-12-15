@@ -6,8 +6,9 @@ import type { Container } from "@/app/container";
 import { createRequireAuth, type AuthEnv } from "@/app/middleware/auth.middleware";
 import { presentTransaction } from "@/app/presenters/finance.presenter";
 
+// account_id is optional: without it the payment uses the card's linked account, and with neither it is marked as unlinked (FS-41).
 const statementPaymentBodySchema = z.object({
-  account_id: z.uuid(),
+  account_id: z.uuid().nullish(),
   paid_at: z.iso.date(),
 });
 
@@ -37,11 +38,17 @@ export function createCardsRoute(container: Container) {
           const result = await container.statements.pay(c.get("userId"), {
             cardId: id,
             periodStart,
-            accountId: body.account_id,
+            accountId: body.account_id ?? null,
             paidAt: body.paid_at,
           });
           if (!result.ok) return c.json({ error: result.error }, paymentStatusOf(result.error));
-          return c.json(presentTransaction(result.value), 201);
+          return c.json(
+            {
+              ...presentTransaction(result.value),
+              account_label: result.value.accountId === null ? UNLINKED_ACCOUNT_LABEL : null,
+            },
+            201,
+          );
         },
       )
       .get("/:id", zValidator("param", cardIdParamSchema), async (c) => {
@@ -59,12 +66,14 @@ function presentCard(card: Card) {
     issuer: card.issuer,
     brand: card.brand,
     account_id: card.accountId,
+    account_label: card.accountId === null ? UNLINKED_ACCOUNT_LABEL : null,
     closing_day: card.closingDay,
     due_day: card.dueDay,
     payment_day: card.paymentDay,
     // Limits are informative only (FS-41): they never block or trigger anything.
     limits: {
       informative: true,
+      label: "Limite informativo",
       actual_limit: presentOptionalCents(card.actualLimitCents),
       configured_limit: presentOptionalCents(card.configuredLimitCents),
     },
@@ -72,6 +81,8 @@ function presentCard(card: Card) {
     updated_at: card.updatedAt.toISOString(),
   };
 }
+
+const UNLINKED_ACCOUNT_LABEL = "Sem conta vinculada";
 
 function presentOptionalCents(cents: number | null): string | null {
   return cents === null ? null : formatCentsToDecimal(cents);
