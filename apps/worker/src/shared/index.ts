@@ -1,1 +1,1 @@
-export type { Env, WorkersAiBinding, WorkersAiInput } from "@/shared/types";
+export type { Env, WorkersAiBinding, WorkersAiInput, WorkersAiMessage, WorkersAiTool } from "@/shared/types";

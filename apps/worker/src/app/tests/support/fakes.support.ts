@@ -1,3 +1,4 @@
+import type { InferRequest } from "@/domains/ai";
 import type { Env, WorkersAiBinding, WorkersAiInput } from "@/shared";
 
 export interface AiCall {
@@ -50,7 +51,11 @@ export function createQuotaOnceAi(): WorkersAiBinding {
   };
 }
 
-export function createFakeFetch(body: unknown = { response: "ok" }) {
+export function promptBody(prompt: string): InferRequest {
+  return { messages: [{ role: "user", content: prompt }] };
+}
+
+export function createFakeFetch(body: unknown = { message: { content: "ok" } }) {
   const calls: FakeFetchCall[] = [];
   const fakeFetch = async (input: string | URL | Request, init?: RequestInit) => {
     calls.push({ url: String(input), body: JSON.parse(String(init?.body)) as unknown });

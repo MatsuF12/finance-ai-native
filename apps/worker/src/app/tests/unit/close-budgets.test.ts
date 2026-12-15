@@ -4,18 +4,18 @@ import { closeBudgets } from "@/app/scheduled/close-budgets.job";
 import { createEnv } from "@/app/tests/support/fakes.support";
 
 const API_URL = "https://api.test";
-const SECRET = "test-worker-secret";
+const SECRET = "test-cron-secret";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 function cronEnv() {
-  return createEnv({ API_BASE_URL: API_URL, WORKER_SHARED_SECRET: SECRET });
+  return createEnv({ API_BASE_URL: API_URL, CRON_SECRET: SECRET });
 }
 
 describe("budget close cron", () => {
-  it("the scheduled handler calls POST /budget/close with the shared secret", async () => {
+  it("the scheduled handler calls POST /budget/close with the cron secret", async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(input), init });
@@ -24,10 +24,9 @@ describe("budget close cron", () => {
 
     await worker.scheduled({} as ScheduledController, cronEnv());
 
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe(`${API_URL}/budget/close`);
-    expect(calls[0]?.init?.method).toBe("POST");
-    expect(new Headers(calls[0]?.init?.headers).get("x-worker-secret")).toBe(SECRET);
+    const close = calls.find((call) => call.url === `${API_URL}/budget/close`);
+    expect(close?.init?.method).toBe("POST");
+    expect(new Headers(close?.init?.headers).get("x-cron-secret")).toBe(SECRET);
   });
 
   it("fails the run when the API refuses the close", async () => {

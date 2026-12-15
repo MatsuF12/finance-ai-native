@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInferenceProvider } from "@/app/inference/inference-provider.factory";
-import { createEnv, createFakeAi, createFakeFetch } from "@/app/tests/support/fakes.support";
+import { createEnv, createFakeAi, createFakeFetch, promptBody } from "@/app/tests/support/fakes.support";
 
 const PRODUCTION_MODEL = "@cf/zai-org/glm-4.7-flash";
 const DEVELOPMENT_MODEL = "qwen2.5:14b";
@@ -16,13 +16,13 @@ describe("FS-23 model per environment", () => {
     vi.stubGlobal("fetch", fakeFetch);
     const provider = createInferenceProvider(createEnv({ ENVIRONMENT: "development", OLLAMA_BASE_URL: OLLAMA_URL }));
 
-    const response = await provider.generate({ prompt: "oi" });
+    const response = await provider.generate(promptBody("oi"));
 
     expect(response).toEqual({ text: "ok" });
     expect(calls).toEqual([
       {
-        url: `${OLLAMA_URL}/api/generate`,
-        body: { model: DEVELOPMENT_MODEL, prompt: "oi", stream: false },
+        url: `${OLLAMA_URL}/api/chat`,
+        body: { model: DEVELOPMENT_MODEL, messages: [{ role: "user", content: "oi" }], stream: false },
       },
     ]);
   });
@@ -33,7 +33,7 @@ describe("FS-23 model per environment", () => {
       createEnv({ AI: ai, ENVIRONMENT: "production", WORKERS_AI_MODEL: PRODUCTION_MODEL }),
     );
 
-    await provider.generate({ prompt: "oi" });
+    await provider.generate(promptBody("oi"));
 
     expect(ai.calls.map((call) => call.model)).toEqual([PRODUCTION_MODEL]);
   });

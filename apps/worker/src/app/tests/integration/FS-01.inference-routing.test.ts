@@ -11,6 +11,7 @@ import {
   createFakeAi,
   createQuotaExhaustedAi,
   createQuotaOnceAi,
+  promptBody,
 } from "@/app/tests/support/fakes.support";
 
 const PRODUCTION_MODEL = "@cf/zai-org/glm-4.7-flash";
@@ -56,7 +57,7 @@ describe("FS-01 inference routing", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const ai = createFakeAi();
 
-    const response = await worker.fetch(inferRequest({ prompt: "Quanto gastei?" }), productionEnv({ AI: ai }));
+    const response = await worker.fetch(inferRequest(promptBody("Quanto gastei?")), productionEnv({ AI: ai }));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ text: "ok" });
@@ -70,7 +71,7 @@ describe("FS-01 inference routing", () => {
   });
 
   it("POST /infer rejects a missing or invalid body with 400", async () => {
-    const invalid = await worker.fetch(inferRequest({ prompt: "   " }), productionEnv());
+    const invalid = await worker.fetch(inferRequest(promptBody("   ")), productionEnv());
     const missing = await worker.fetch(
       new Request("https://worker.test/infer", {
         method: "POST",
@@ -86,7 +87,7 @@ describe("FS-01 inference routing", () => {
   it("POST /infer without x-worker-secret returns 401", async () => {
     const ai = createFakeAi();
 
-    const response = await worker.fetch(inferRequest({ prompt: "oi" }, null), productionEnv({ AI: ai }));
+    const response = await worker.fetch(inferRequest(promptBody("oi"), null), productionEnv({ AI: ai }));
 
     expect(response.status).toBe(401);
     expect(ai.calls).toHaveLength(0);
@@ -95,21 +96,21 @@ describe("FS-01 inference routing", () => {
   it("POST /infer with a wrong x-worker-secret returns 401", async () => {
     const ai = createFakeAi();
 
-    const response = await worker.fetch(inferRequest({ prompt: "oi" }, "wrong-secret"), productionEnv({ AI: ai }));
+    const response = await worker.fetch(inferRequest(promptBody("oi"), "wrong-secret"), productionEnv({ AI: ai }));
 
     expect(response.status).toBe(401);
     expect(ai.calls).toHaveLength(0);
   });
 
   it("POST /infer with the right x-worker-secret passes", async () => {
-    const response = await worker.fetch(inferRequest({ prompt: "oi" }), productionEnv());
+    const response = await worker.fetch(inferRequest(promptBody("oi")), productionEnv());
 
     expect(response.status).toBe(200);
   });
 
   it("POST /infer returns 401 when WORKER_SHARED_SECRET is not configured", async () => {
     const response = await worker.fetch(
-      inferRequest({ prompt: "oi" }),
+      inferRequest(promptBody("oi")),
       productionEnv({ WORKER_SHARED_SECRET: undefined }),
     );
 
@@ -128,7 +129,7 @@ describe("FS-01 inference routing", () => {
   it("quota exhausted (Workers AI error code 3036) surfaces as QuotaExhaustedError", async () => {
     const provider = new WorkersAiProvider(createQuotaExhaustedAi(), PRODUCTION_MODEL);
 
-    await expect(provider.generate({ prompt: "oi" })).rejects.toBeInstanceOf(QuotaExhaustedError);
+    await expect(provider.generate(promptBody("oi"))).rejects.toBeInstanceOf(QuotaExhaustedError);
   });
 
   it("an error that only mentions 3036 in its message is not a quota error", async () => {
@@ -139,13 +140,13 @@ describe("FS-01 inference routing", () => {
     };
     const provider = new WorkersAiProvider(ai, PRODUCTION_MODEL);
 
-    await expect(provider.generate({ prompt: "oi" })).rejects.not.toBeInstanceOf(QuotaExhaustedError);
+    await expect(provider.generate(promptBody("oi"))).rejects.not.toBeInstanceOf(QuotaExhaustedError);
   });
 
   it("quota exhausted with FALLBACK_PROVIDER set in env: the fallback handles the request", async () => {
     const env = productionEnv({ AI: createQuotaOnceAi(), FALLBACK_PROVIDER: "workers-ai" });
 
-    const response = await worker.fetch(inferRequest({ prompt: "oi" }), env);
+    const response = await worker.fetch(inferRequest(promptBody("oi")), env);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ text: "ok" });
@@ -154,7 +155,7 @@ describe("FS-01 inference routing", () => {
   it("quota exhausted with a fallback set: the fallback handles the request", async () => {
     const provider = new FallbackProvider(providerFailingWithQuota(), providerReturning("from fallback"));
 
-    const response = await handleInfer(inferRequest({ prompt: "oi" }), provider);
+    const response = await handleInfer(inferRequest(promptBody("oi")), provider);
 
     expect(await response.json()).toEqual({ text: "from fallback" });
   });
@@ -167,6 +168,6 @@ describe("FS-01 inference routing", () => {
     };
     const provider = new FallbackProvider(failing, providerReturning("should not run"));
 
-    await expect(provider.generate({ prompt: "oi" })).rejects.toThrow("network down");
+    await expect(provider.generate(promptBody("oi"))).rejects.toThrow("network down");
   });
 });

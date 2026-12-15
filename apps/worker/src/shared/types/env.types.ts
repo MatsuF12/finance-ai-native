@@ -1,5 +1,20 @@
+export type WorkersAiMessage =
+  | { role: "user"; content: string }
+  | {
+      role: "assistant";
+      content: string;
+      tool_calls: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+    }
+  | { role: "tool"; tool_call_id: string; name: string; content: string };
+
+export interface WorkersAiTool {
+  type: "function";
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+}
+
 export interface WorkersAiInput {
-  messages: { role: "user"; content: string }[];
+  messages: WorkersAiMessage[];
+  tools?: WorkersAiTool[];
 }
 
 export interface WorkersAiBinding {
@@ -14,5 +29,6 @@ export interface Env {
   OLLAMA_MODEL?: string;
   FALLBACK_PROVIDER?: string;
   WORKER_SHARED_SECRET?: string;
+  CRON_SECRET?: string;
   API_BASE_URL?: string;
 }
