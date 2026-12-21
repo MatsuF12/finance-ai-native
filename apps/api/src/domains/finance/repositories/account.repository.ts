@@ -26,8 +26,16 @@ export function createAccountRepository(db: Db, userId: string): AccountReposito
       const [account] = parseAccounts(await db.query(FIND_ACCOUNT_SQL, [userId, id]));
       return account ?? null;
     },
-    async updateInstitution(id, institution) {
-      const [account] = parseAccounts(await db.query(UPDATE_INSTITUTION_SQL, [userId, id, institution]));
+    async updateLabels(id, labels) {
+      const [account] = parseAccounts(
+        await db.query(UPDATE_LABELS_SQL, [userId, id, labels.name, labels.institution, labels.type]),
+      );
+      return account ?? null;
+    },
+    async realign(id, anchorCents, cutoffDate) {
+      const [account] = parseAccounts(
+        await db.query(REALIGN_SQL, [userId, id, formatCentsToDecimal(anchorCents), cutoffDate]),
+      );
       return account ?? null;
     },
     async adjustActualBalance(id, deltaCents, postedOn) {
@@ -43,18 +51,23 @@ function parseAccounts(rows: Record<string, unknown>[]): Account[] {
   return z.array(accountRowSchema).parse(rows);
 }
 
-// Dates come back as text, so the driver's timezone handling does not shift the cutoff.
 const ACCOUNT_COLUMNS = `id, name, institution, type, anchor_balance,
   to_char(anchor_cutoff_date, 'YYYY-MM-DD') AS anchor_cutoff_date,
   actual_balance, projected_balance, projected_balance_at, created_at, updated_at`;
-// A new account starts at its anchor, and it has no card yet, so its projection equals the anchor.
 const INSERT_ACCOUNT_SQL = `INSERT INTO account (user_id, name, institution, type, anchor_balance, anchor_cutoff_date, actual_balance, projected_balance, projected_balance_at)
   VALUES ($1, $2, $3, $4, $5::numeric(14,2), $6::date, $5::numeric(14,2), $5::numeric(14,2), now())
   RETURNING ${ACCOUNT_COLUMNS}`;
 const LIST_ACCOUNTS_SQL = `SELECT ${ACCOUNT_COLUMNS} FROM account WHERE user_id = $1 AND ($2::text IS NULL OR institution = $2) ORDER BY created_at, id`;
 const FIND_ACCOUNT_SQL = `SELECT ${ACCOUNT_COLUMNS} FROM account WHERE user_id = $1 AND id = $2`;
-const UPDATE_INSTITUTION_SQL = `UPDATE account SET institution = $3, updated_at = now() WHERE user_id = $1 AND id = $2 RETURNING ${ACCOUNT_COLUMNS}`;
-// Movements dated before the cutoff belong to the history the anchor already holds (ADR-035), so they do not move the balance.
+const UPDATE_LABELS_SQL = `UPDATE account SET name = $3, institution = $4, type = $5, updated_at = now()
+  WHERE user_id = $1 AND id = $2 RETURNING ${ACCOUNT_COLUMNS}`;
+const REALIGN_SQL = `UPDATE account SET anchor_balance = $3::numeric(14,2), anchor_cutoff_date = $4::date,
+    actual_balance = $3::numeric(14,2) + COALESCE((
+      SELECT SUM(t.amount) FROM "transaction" t
+      WHERE t.user_id = account.user_id AND t.account_id = account.id AND t.purchase_date >= $4::date
+    ), 0),
+    updated_at = now()
+  WHERE user_id = $1 AND id = $2 RETURNING ${ACCOUNT_COLUMNS}`;
 const ADJUST_ACTUAL_BALANCE_SQL = `UPDATE account SET actual_balance = actual_balance + $3::numeric(14,2), updated_at = now()
   WHERE user_id = $1 AND id = $2 AND ($4::date >= anchor_cutoff_date OR anchor_cutoff_date IS NULL)`;
 const SET_PROJECTED_BALANCE_SQL = `UPDATE account SET projected_balance = $3::numeric(14,2), projected_balance_at = now()

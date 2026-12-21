@@ -1,4 +1,4 @@
-import type { Installment, NewInstallmentPlan } from "@/domains/finance/types/installment.types";
+import type { CardInstallmentRow, Installment, NewInstallmentPlan } from "@/domains/finance/types/installment.types";
 import type { CommitmentWindow } from "@/domains/finance/utils/installment-plan.util";
 
 export interface InstallmentDraft {
@@ -9,10 +9,11 @@ export interface InstallmentDraft {
 
 export interface InstallmentRepository {
   insertPlan(plan: NewInstallmentPlan, drafts: InstallmentDraft[]): Promise<Installment[]>;
+  findByClientKey(clientKey: string): Promise<Installment[]>;
   listCommitments(window: CommitmentWindow): Promise<Installment[]>;
-  // Planned rows of every plan on the card. Their cycle decides whether they enter a projected balance (FS-45).
+  listByCard(cardId: string): Promise<CardInstallmentRow[]>;
   listPlannedByCard(cardId: string): Promise<Installment[]>;
+  sumUncoveredDue(throughDate: string): Promise<number>;
   findById(id: string): Promise<Installment | null>;
-  // Returns null when the installment is not planned (already paid, or not the user's).
   settle(id: string, settlementTransactionId: string, actualDate: string): Promise<Installment | null>;
 }

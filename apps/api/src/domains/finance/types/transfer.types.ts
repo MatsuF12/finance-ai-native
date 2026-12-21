@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { centsField } from "@/domains/finance/types/field.types";
 
-// direction "out" is the debit that leaves the account; "in" is the credit that enters it.
 export const createTransferBodySchema = z
   .object({
     account_id: z.uuid(),
@@ -47,7 +46,6 @@ export const transferRowSchema = z
     amountCents: row.amount,
   }));
 
-// One leg that still waits for its pair. Amounts are signed: an outflow is negative.
 export const openLegRowSchema = z
   .object({
     transfer_id: z.uuid(),

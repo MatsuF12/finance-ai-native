@@ -12,7 +12,6 @@ export interface TransferService {
   register(userId: string, input: NewTransfer): Promise<Result<Transfer, "account-not-found">>;
   list(userId: string): Promise<Transfer[]>;
   classify(userId: string, id: string, type: TransferType): Promise<Result<Transfer, "transfer-not-found">>;
-  // Pairs pending legs of different accounts. Returns how many pairs it formed.
   runFallback(userId: string): Promise<number>;
 }
 
@@ -23,7 +22,6 @@ interface TransferServiceDeps {
   projection: ProjectionService;
 }
 
-// A leg moves the real balance of its own account when it is posted. Pairing moves nothing (FS-43).
 export function createTransferService({
   transfersFor,
   accountsFor,
@@ -36,7 +34,6 @@ export function createTransferService({
         return { ok: false, error: "account-not-found" };
       }
 
-      // The leg, its transfer row and the balance move stand or fall together.
       const transfer = await runInTransaction(async (repositories) => {
         const leg = await repositories.transactionsFor(userId).insert(buildTransferLeg(input));
         return recordTransferLeg(repositories, userId, {
@@ -61,7 +58,6 @@ export function createTransferService({
         const plans = planPairs(await transfers.listOpenLegs());
         let pairs = 0;
         for (const plan of plans) {
-          // A plan whose rows were classified since the list was read is skipped, not failed.
           if (await transfers.pair(plan.outflowTransferId, plan.inflowTransferId)) pairs += 1;
         }
         return pairs;
@@ -86,8 +82,6 @@ export function buildTransferLeg(leg: PostedLegDraft): TransferLegInput {
   };
 }
 
-// Writes the transfer row for a leg already inserted as a transaction, and moves its account (FS-43).
-// Runs inside the caller's transaction, so the row and the balance commit together.
 export async function recordTransferLeg(
   repositories: TransactionalRepositories,
   userId: string,

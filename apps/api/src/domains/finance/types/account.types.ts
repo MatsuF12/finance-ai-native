@@ -3,8 +3,6 @@ import { centsField, nullableField } from "@/domains/finance/types/field.types";
 
 export const accountTypeSchema = z.enum(["checking_account", "savings_account", "digital_wallet", "salary_account"]);
 
-// strict: a parent_id or any other unknown field is refused, so no hierarchy enters the MVP (FS-46, FS-50).
-// The anchor is the balance the user types at creation, dated by its cutoff (FS-42, ADR-035).
 export const createAccountBodySchema = z
   .object({
     name: z.string().trim().min(1),
@@ -36,7 +34,31 @@ export const createAccountBodySchema = z
     anchorCutoffDate: body.anchor_cutoff_date,
   }));
 
-export const updateAccountBodySchema = z.object({ institution: z.string().trim().min(1).nullable() }).strict();
+export const updateAccountBodySchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    institution: z.string().trim().min(1).nullish(),
+    type: accountTypeSchema.optional(),
+    anchor_balance: centsField().optional(),
+    anchor_cutoff_date: z.iso.date().optional(),
+  })
+  .strict()
+  .refine((body) => Object.keys(body).length > 0, { message: "at least one account field is required" })
+  .refine((body) => (body.anchor_balance === undefined) === (body.anchor_cutoff_date === undefined), {
+    message: "anchor_balance and anchor_cutoff_date must be sent together",
+    path: ["anchor_cutoff_date"],
+  })
+  .transform((body) => ({
+    name: body.name,
+    institution: body.institution === undefined ? undefined : (body.institution ?? null),
+    type: body.type,
+    anchor:
+      body.anchor_balance === undefined || body.anchor_cutoff_date === undefined
+        ? undefined
+        : { balanceCents: body.anchor_balance, cutoffDate: body.anchor_cutoff_date },
+  }));
+
+export type AccountPatch = z.output<typeof updateAccountBodySchema>;
 
 export const accountListQuerySchema = z.object({
   institution: z

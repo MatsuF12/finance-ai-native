@@ -2,10 +2,11 @@ import { z } from "zod";
 import { centsField, nullableField } from "@/domains/finance/types/field.types";
 
 const dayOfMonthSchema = z.number().int().min(1).max(31);
+const cardNameSchema = z.string().trim().min(1).max(50);
 
 export const createCardBodySchema = z
   .object({
-    name: z.string().trim().min(1).max(50),
+    name: cardNameSchema,
     issuer: nullableField(z.string().trim().min(1)),
     brand: nullableField(z.string().trim().min(1)),
     closing_day: dayOfMonthSchema,
@@ -15,6 +16,32 @@ export const createCardBodySchema = z
     configured_limit: nullableField(centsField()),
     account_id: nullableField(z.uuid()),
   })
+  .transform((body) => ({
+    name: body.name,
+    issuer: body.issuer,
+    brand: body.brand,
+    closingDay: body.closing_day,
+    dueDay: body.due_day,
+    paymentDay: body.payment_day,
+    actualLimitCents: body.actual_limit,
+    configuredLimitCents: body.configured_limit,
+    accountId: body.account_id,
+  }));
+
+export const updateCardBodySchema = z
+  .object({
+    name: cardNameSchema.optional(),
+    issuer: nullableField(z.string().trim().min(1)).optional(),
+    brand: nullableField(z.string().trim().min(1)).optional(),
+    closing_day: dayOfMonthSchema.optional(),
+    due_day: dayOfMonthSchema.optional(),
+    payment_day: nullableField(dayOfMonthSchema).optional(),
+    actual_limit: nullableField(centsField()).optional(),
+    configured_limit: nullableField(centsField()).optional(),
+    account_id: nullableField(z.uuid()).optional(),
+  })
+  .strict()
+  .refine((body) => Object.keys(body).length > 0, { message: "at least one card field is required" })
   .transform((body) => ({
     name: body.name,
     issuer: body.issuer,
@@ -60,4 +87,5 @@ export const cardRowSchema = z
   }));
 
 export type NewCard = z.output<typeof createCardBodySchema>;
+export type CardPatch = z.output<typeof updateCardBodySchema>;
 export type Card = z.output<typeof cardRowSchema>;

@@ -31,7 +31,6 @@ export function createTransferRepository(db: Db, userId: string): TransferReposi
       return z.array(openLegRowSchema).parse(await db.query(LIST_OPEN_LEGS_SQL, [userId]));
     },
     async pair(outflowTransferId, inflowTransferId) {
-      // Both rows are locked first, so a concurrent manual marking waits. Nothing is written unless both still qualify.
       const locked = await db.query(LOCK_PENDING_PAIR_SQL, [userId, outflowTransferId, inflowTransferId]);
       if (locked.length !== 2) return false;
 
@@ -74,7 +73,6 @@ const LIST_OPEN_LEGS_SQL = `SELECT tr.id AS transfer_id,
 const LOCK_PENDING_PAIR_SQL = `SELECT id FROM transfer
   WHERE user_id = $1 AND id IN ($2, $3) AND status = 'pending' AND classification_origin = 'pending'
   FOR UPDATE`;
-// Only a pending, unclassified inflow-only row can be removed, so a matched pair is never deleted.
 const DELETE_PENDING_INFLOW_SQL = `DELETE FROM transfer
   WHERE user_id = $1 AND id = $2 AND outflow_transaction_id IS NULL
     AND status = 'pending' AND classification_origin = 'pending'

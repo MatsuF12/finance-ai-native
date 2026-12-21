@@ -11,7 +11,6 @@ import {
   type TestApp,
 } from "@/app/tests/support/test-app.support";
 
-// Today is 2026-12-10, closing day 3: the open cycle starts on 2026-12-04.
 const TODAY = "2026-12-10";
 const CLOSED_CYCLE = "2026-11-04";
 const OPEN_CYCLE = "2026-12-04";

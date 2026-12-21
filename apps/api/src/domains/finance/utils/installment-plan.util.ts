@@ -1,5 +1,34 @@
-import type { CommitmentsHorizon } from "@/domains/finance/types/installment.types";
+import type {
+  CardInstallmentRow,
+  CommitmentsHorizon,
+  InstallmentPlanGroup,
+} from "@/domains/finance/types/installment.types";
+import { budgetDatesOf } from "@/domains/finance/utils/budget-period.util";
 import { addMonths } from "@/domains/finance/utils/date.util";
+
+export function groupInstallmentPlans(rows: CardInstallmentRow[]): InstallmentPlanGroup[] {
+  const groups = new Map<string, CardInstallmentRow[]>();
+  for (const row of rows) {
+    groups.set(row.planId, [...(groups.get(row.planId) ?? []), row]);
+  }
+  return [...groups.values()].map(toPlanGroup);
+}
+
+function toPlanGroup(installments: CardInstallmentRow[]): InstallmentPlanGroup {
+  const [first] = installments;
+  if (first === undefined) throw new Error("a plan group has at least one installment");
+  const open = installments.filter((installment) => installment.status !== "paid");
+  return {
+    planId: first.planId,
+    description: first.description,
+    count: first.count,
+    totalCents: first.totalCents,
+    paidCount: installments.length - open.length,
+    remainingCents: open.reduce((total, installment) => total + installment.amountCents, 0),
+    nextDueDate: open.map((installment) => installment.plannedDate).sort()[0] ?? null,
+    installments,
+  };
+}
 
 export interface PlannedInstallment {
   id: string;
@@ -15,20 +44,23 @@ export interface CommitmentWindow {
   until: string | null;
 }
 
-// Commitments of a financial month: the month itself, the next 3 months, or everything from the month on.
-export function commitmentWindow(competenceMonth: string, horizon: CommitmentsHorizon): CommitmentWindow {
-  if (horizon === "all") return { from: competenceMonth, until: null };
-  return { from: competenceMonth, until: addMonths(competenceMonth, horizon === "3m" ? 3 : 1) };
+export function commitmentWindow(
+  competenceMonth: string,
+  horizon: CommitmentsHorizon,
+  startDay: number,
+): CommitmentWindow {
+  const period = budgetDatesOf(competenceMonth, startDay);
+  if (horizon === "all") return { from: period.from, until: null };
+  if (horizon === "month") return { from: period.from, until: period.until };
+  return { from: period.from, until: budgetDatesOf(addMonths(competenceMonth, 3), startDay).from };
 }
 
-// Splits a total in cents into equal parts; the last part takes the rounding remainder, so the parts add up exactly.
 export function splitInstallmentCents(totalCents: number, count: number): number[] {
   const baseCents = Math.trunc(totalCents / count);
   const remainderCents = totalCents - baseCents * count;
   return Array.from({ length: count }, (_, index) => (index === count - 1 ? baseCents + remainderCents : baseCents));
 }
 
-// A PDF line that names a planned installment confirms that row. The caller then writes no new transaction.
 export function matchInstallmentLine(description: string, planned: readonly PlannedInstallment[]): InstallmentMatch {
   const reference = parseInstallmentReference(description);
   if (reference === null) return { kind: "orphan" };

@@ -6,7 +6,6 @@ export interface PairPlan {
   inflowTransferId: string;
 }
 
-// Greedy by date: each outflow takes the first free inflow that matches (FS-44).
 export function planPairs(legs: OpenLeg[]): PairPlan[] {
   const outflows = legs.filter((leg) => leg.side === "outflow");
   const inflows = legs.filter((leg) => leg.side === "inflow");
@@ -22,7 +21,6 @@ export function planPairs(legs: OpenLeg[]): PairPlan[] {
   return plans;
 }
 
-// Amounts differ by at most one cent and dates by at most two calendar days, both limits inclusive (FS-44).
 function isPair(outflow: OpenLeg, inflow: OpenLeg): boolean {
   if (outflow.accountId === inflow.accountId) return false;
   if (outflow.amountCents >= 0 || inflow.amountCents <= 0) return false;
