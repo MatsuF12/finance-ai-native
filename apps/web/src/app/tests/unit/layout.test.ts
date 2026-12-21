@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { metadata } from "@/app/layout";
+
+vi.mock("next/font/google", () => ({
+  Inter: () => ({ variable: "--font-inter", className: "" }),
+  Plus_Jakarta_Sans: () => ({ variable: "--font-jakarta", className: "" }),
+}));
 
 describe("root layout", () => {
   it("sets the application title", () => {

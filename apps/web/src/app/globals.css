@@ -1,1 +1,371 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-headline: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --ease-slow: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-bubble: 350ms;
+  --duration-chart: 400ms;
+  --duration-stagger: 50ms;
+
+  --color-accent: #ecc05b;
+  --color-on-accent: #171717;
+  --color-primary: #855a0b;
+  --color-on-primary: #ffffff;
+  --color-obsidian-top: #242428;
+  --color-obsidian-bottom: #0c0c0e;
+  --color-obsidian-card: #141417;
+  --color-charcoal-top: #4a4a4a;
+  --color-charcoal-bottom: #232323;
+  --color-on-charcoal: #ffffff;
+  --color-on-charcoal-muted: #c4c4c4;
+  --color-glass: #faf5ec;
+  --color-surface: #f2f2f2;
+  --color-surface-raised: #ffffff;
+  --color-surface-low: #eaeaea;
+  --color-canvas-center: #f2dfc6;
+  --color-canvas-edge: #dfbc94;
+  --color-ink: #171717;
+  --color-muted: #525252;
+  --color-field-border: #767676;
+  --color-warning: #9a3412;
+  --color-warning-soft: #ffedd5;
+  --color-danger: #ba1a1a;
+  --color-danger-soft: #fee2e2;
+  --color-success: #15803d;
+  --color-success-soft: #dcfce7;
+
+  --radius-card: 20px;
+  --radius-tile: 24px;
+  --radius-panel: 40px;
+
+  --shadow-soft: 0 8px 24px -12px rgb(0 0 0 / 0.12);
+  --shadow-lift: 0 30px 60px -20px rgb(0 0 0 / 0.18);
+}
+
+@layer base {
+  body {
+    min-height: 100vh;
+    color: var(--color-ink);
+    background: radial-gradient(circle at 50% 25%, var(--color-canvas-center) 0%, var(--color-canvas-edge) 100%);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-headline);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  select,
+  summary,
+  [role="button"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  [role="menuitem"],
+  [role="tab"],
+  label:has(input:enabled),
+  label:has(select:enabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
+
+@utility glass-panel {
+  background: rgb(250 245 236 / 0.88);
+  border: 1px solid rgb(255 255 255 / 0.9);
+  box-shadow: var(--shadow-lift);
+}
+
+@utility charcoal-surface {
+  background-image: linear-gradient(160deg, var(--color-charcoal-top), var(--color-charcoal-bottom));
+}
+
+@utility obsidian-surface {
+  background-image: linear-gradient(165deg, var(--color-obsidian-top), var(--color-obsidian-bottom));
+}
+
+@utility cream-panel {
+  background: radial-gradient(circle at 50% 45%, #f8e8d4 0%, #e6c196 100%);
+}
+
+@utility amber-cta {
+  background-image: linear-gradient(135deg, #f6c15a 0%, #e8963c 100%);
+}
+
+@utility auth-dark {
+  color: #ffffff;
+  --color-ink: #ffffff;
+  --color-muted: #a3a3a3;
+  --color-surface: #1c1c20;
+  --color-surface-raised: #242429;
+  --color-field-border: #38383e;
+  --color-primary: #f2c15a;
+  --color-danger: #fca5a5;
+  --color-danger-soft: rgb(127 29 29 / 0.4);
+  --color-success: #86efac;
+  --color-success-soft: rgb(21 128 61 / 0.25);
+  --color-warning: #fdba74;
+  --color-warning-soft: rgb(194 65 12 / 0.25);
+  --shadow-soft: 0 0 #0000;
+}
+
+@utility assistant-glow {
+  background: radial-gradient(circle at 50% 0%, rgb(236 192 91 / 0.28) 0%, rgb(250 245 236 / 0.96) 55%);
+}
+
+::view-transition-old(root) {
+  animation: none;
+}
+
+::view-transition-new(root) {
+  animation: bubble-in var(--duration-bubble) var(--ease-slow) both;
+}
+
+:root:active-view-transition-type(back)::view-transition-old(root) {
+  z-index: 2;
+  animation: bubble-out var(--duration-bubble) var(--ease-slow) both;
+}
+
+:root:active-view-transition-type(back)::view-transition-new(root) {
+  z-index: 1;
+  animation: none;
+}
+
+::view-transition-old(.page-fade) {
+  animation: 150ms ease-out both fade-out-vt;
+}
+
+::view-transition-new(.page-fade) {
+  animation: 200ms var(--ease-slow) both fade-in-vt;
+}
+
+:root:active-view-transition-type(bubble)::view-transition-old(.page-fade),
+:root:active-view-transition-type(bubble)::view-transition-new(.page-fade) {
+  animation: none;
+}
+
+@keyframes bubble-in {
+  from {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
+@keyframes bubble-out {
+  from {
+    clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
+.stagger > * {
+  animation: card-in var(--duration-bubble) var(--ease-slow) both;
+}
+
+.stagger > :nth-child(2) {
+  animation-delay: calc(1 * var(--duration-stagger));
+}
+.stagger > :nth-child(3) {
+  animation-delay: calc(2 * var(--duration-stagger));
+}
+.stagger > :nth-child(4) {
+  animation-delay: calc(3 * var(--duration-stagger));
+}
+.stagger > :nth-child(5) {
+  animation-delay: calc(4 * var(--duration-stagger));
+}
+.stagger > :nth-child(6) {
+  animation-delay: calc(5 * var(--duration-stagger));
+}
+.stagger > :nth-child(7) {
+  animation-delay: calc(6 * var(--duration-stagger));
+}
+.stagger > :nth-child(8) {
+  animation-delay: calc(7 * var(--duration-stagger));
+}
+.stagger > :nth-child(9) {
+  animation-delay: calc(8 * var(--duration-stagger));
+}
+.stagger > :nth-child(n + 10) {
+  animation-delay: calc(8 * var(--duration-stagger));
+}
+
+:root:active-view-transition .stagger > * {
+  animation: none;
+  opacity: 1;
+}
+
+.animate-bar-grow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: bar-grow var(--duration-chart) var(--ease-slow) both;
+  animation-delay: var(--bar-delay, 0ms);
+}
+
+.animate-bar-grow-x {
+  transform-origin: left center;
+  animation: bar-grow-x var(--duration-chart) var(--ease-slow) both;
+}
+
+.animate-ring-sweep {
+  animation: ring-sweep var(--duration-chart) var(--ease-slow) both;
+}
+
+@utility animate-panel-in {
+  transform-origin: top right;
+  animation: panel-in var(--duration-bubble) var(--ease-slow) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: fade-in-vt 150ms linear both;
+  }
+}
+
+@utility animate-sheet-rise {
+  animation: sheet-rise var(--duration-bubble) var(--ease-slow) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: fade-in-vt 150ms linear both;
+  }
+}
+
+.animate-spin-ring {
+  animation: spin-ring 1s linear infinite;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ring-sweep {
+  from {
+    stroke-dashoffset: var(--ring-c);
+  }
+  to {
+    stroke-dashoffset: var(--ring-off);
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes spin-ring {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fade-in-vt {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out-vt {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  :root:active-view-transition-type(back)::view-transition-old(root) {
+    animation: fade-out-vt 150ms linear both;
+  }
+
+  ::view-transition-new(root),
+  :root:active-view-transition-type(back)::view-transition-new(root) {
+    animation: fade-in-vt 150ms linear both;
+  }
+
+  ::view-transition-old(.page-fade) {
+    animation: fade-out-vt 150ms linear both;
+  }
+
+  ::view-transition-new(.page-fade) {
+    animation: fade-in-vt 150ms linear both;
+  }
+
+  .stagger > * {
+    animation: none;
+  }
+
+  .animate-bar-grow,
+  .animate-bar-grow-x,
+  .animate-ring-sweep {
+    animation: none;
+  }
+
+  .animate-spin-ring {
+    animation-duration: 2s;
+  }
+}
