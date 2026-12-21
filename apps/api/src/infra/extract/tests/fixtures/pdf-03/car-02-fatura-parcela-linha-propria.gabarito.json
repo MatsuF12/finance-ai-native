@@ -1,0 +1,11 @@
+{
+  "id": "CAR-02",
+  "tipo": "fatura",
+  "resultado": "ok",
+  "cartao": { "periodoCiclo": "2026-12-04", "closing_day": 3, "due_day": 10 },
+  "statementTotalCents": -19250,
+  "lancamentos": [
+    { "purchaseDate": "2026-12-05", "description": "LOJA EXEMPLO", "amountCents": -15000 },
+    { "purchaseDate": "2026-12-08", "description": "POSTO EXEMPLO", "amountCents": -4250 }
+  ]
+}

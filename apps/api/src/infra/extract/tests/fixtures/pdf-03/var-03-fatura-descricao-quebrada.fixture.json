@@ -1,0 +1,16 @@
+{
+  "id": "VAR-03",
+  "descricao": "Fatura em que a descrição de um lançamento quebra em duas linhas (data na primeira, valor na segunda)",
+  "pages": [
+    [
+      "Fatura do cartão exemplo",
+      "Fechamento 03/12/2026",
+      "Vencimento 10/12/2026",
+      "04/12/2026 PADARIA EXEMPLO -10,00",
+      "05/12/2026 LOJA DE ROUPAS",
+      "EXEMPLO FILIAL 2 -150,00",
+      "08/12/2026 POSTO EXEMPLO -20,00",
+      "Total da fatura -180,00"
+    ]
+  ]
+}

@@ -206,13 +206,13 @@ const OWNER_IDS_SQL = `SELECT DISTINCT user_id FROM category_budget`;
 
 const CATEGORY_COLUMNS = `id, category, limit_amount, carryover_window_months, reserve_mode, to_char(start_month, 'YYYY-MM-DD') AS start_month`;
 const LIST_CATEGORIES_SQL = `SELECT ${CATEGORY_COLUMNS} FROM category_budget WHERE user_id = $1 ORDER BY ${seedFirstOrderOf("category")}, category`;
-const ENSURE_DEFAULT_BUDGET_CATEGORIES_SQL = `INSERT INTO budget_category (user_id, name, position)
-  VALUES ($1, 'food', 1), ($1, 'transport', 2), ($1, 'housing', 3)
+const ENSURE_DEFAULT_BUDGET_CATEGORIES_SQL = `INSERT INTO budget_category (user_id, name)
+  VALUES ($1, 'food'), ($1, 'transport'), ($1, 'housing')
   ON CONFLICT (user_id, name) DO NOTHING`;
 const LIST_BUDGET_CATEGORIES_SQL = `SELECT name FROM budget_category WHERE user_id = $1 ORDER BY ${seedFirstOrderOf("name")}, name`;
 const FIND_BUDGET_CATEGORY_SQL = `SELECT name FROM budget_category WHERE user_id = $1 AND name = $2`;
-const INSERT_BUDGET_CATEGORY_SQL = `INSERT INTO budget_category (user_id, name, position)
-  SELECT $1::uuid, $2::varchar, COALESCE(MAX(position), 0) + 1 FROM budget_category WHERE user_id = $1::uuid
+const INSERT_BUDGET_CATEGORY_SQL = `INSERT INTO budget_category (user_id, name)
+  VALUES ($1::uuid, $2::varchar)
   ON CONFLICT (user_id, name) DO NOTHING RETURNING name`;
 const UPSERT_CATEGORY_SQL = `INSERT INTO category_budget (user_id, category, limit_amount, carryover_window_months, reserve_mode, start_month)
   VALUES ($1, $2, $3, $4, $5, $6)

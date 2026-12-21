@@ -1,0 +1,12 @@
+{
+  "id": "FAL-03",
+  "tipo": "fatura",
+  "resultado": "erro",
+  "erroEsperado": "sinal-indeterminado",
+  "linhaDefeituosa": "06/12/2026 POSTO EXEMPLO 150,00",
+  "statementTotalCents": -19250,
+  "lancamentos": [
+    { "purchaseDate": "2026-12-05", "description": "PADARIA CENTRAL", "amountCents": -4250 },
+    { "purchaseDate": "2026-12-06", "description": "POSTO EXEMPLO", "amountCents": -15000 }
+  ]
+}

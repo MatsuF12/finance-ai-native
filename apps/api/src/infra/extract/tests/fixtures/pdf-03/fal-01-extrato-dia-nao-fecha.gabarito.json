@@ -1,0 +1,21 @@
+{
+  "id": "FAL-01",
+  "tipo": "extrato",
+  "resultado": "erro",
+  "erroEsperado": "conferencia-divergente",
+  "linhaDefeituosa": "total de saídas - 160,00",
+  "statementTotalCents": 1000,
+  "lancamentos": [
+    { "purchaseDate": "2026-12-03", "description": "transferência recebida exemplo", "amountCents": 20000 },
+    { "purchaseDate": "2026-12-03", "description": "depósito exemplo", "amountCents": 10000 },
+    { "purchaseDate": "2026-12-03", "description": "compra exemplo", "amountCents": -15000 },
+    { "purchaseDate": "2026-12-05", "description": "mercado exemplo", "amountCents": -10000 },
+    { "purchaseDate": "2026-12-05", "description": "padaria exemplo", "amountCents": -4000 }
+  ],
+  "secoes": [
+    { "dia": "2026-12-03", "tipo": "entradas", "totalCents": 30000 },
+    { "dia": "2026-12-03", "tipo": "saidas", "totalCents": 15000 },
+    { "dia": "2026-12-05", "tipo": "saidas", "totalCents": 14000 }
+  ],
+  "resumo": { "saldoInicial": 10000, "rendimento": 150, "entradas": 30000, "saidas": -29000, "saldoFinal": 11150 }
+}

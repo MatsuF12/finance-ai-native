@@ -1,0 +1,11 @@
+{
+  "id": "VAR-01",
+  "tipo": "extrato",
+  "resultado": "ok",
+  "statementTotalCents": 24410,
+  "lancamentos": [
+    { "purchaseDate": "2026-12-01", "description": "SALARIO EXEMPLO", "amountCents": 30000 },
+    { "purchaseDate": "2026-12-02", "description": "PIX ENVIADO EXEMPLO", "amountCents": -4590 },
+    { "purchaseDate": "2026-12-09", "description": "TRANSFERENCIA EXEMPLO", "amountCents": -1000 }
+  ]
+}

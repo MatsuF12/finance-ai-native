@@ -1,0 +1,13 @@
+{
+  "id": "FAL-04",
+  "descricao": "Fatura com linha de valor sem data antes de qualquer lançamento datado",
+  "pages": [
+    [
+      "Fatura do cartão exemplo",
+      "Fechamento 03/12/2026",
+      "-42,50",
+      "05/12/2026 POSTO EXEMPLO -150,00",
+      "Total da fatura -192,50"
+    ]
+  ]
+}

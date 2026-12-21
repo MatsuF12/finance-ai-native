@@ -24,6 +24,7 @@ export interface PdfImportRepository {
     contentType: string;
   }): Promise<PdfImportRecord | null>;
   findById(id: string): Promise<PdfImportRecord | null>;
+  findActiveIds(ids: string[]): Promise<string[]>;
   listRecords(includeHidden: boolean): Promise<PdfImportRecord[]>;
   hide(id: string): Promise<boolean>;
   deleteConfirmations(importId: string): Promise<void>;

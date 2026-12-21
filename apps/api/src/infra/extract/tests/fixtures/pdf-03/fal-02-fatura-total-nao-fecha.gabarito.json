@@ -1,0 +1,16 @@
+{
+  "id": "FAL-02",
+  "tipo": "fatura",
+  "resultado": "erro",
+  "erroEsperado": "conferencia-divergente",
+  "linhaDefeituosa": "Total da fatura -400,00",
+  "cartao": { "periodoCiclo": "2026-12-04", "closing_day": 3, "due_day": 10 },
+  "statementTotalCents": -38240,
+  "lancamentos": [
+    { "purchaseDate": "2026-12-04", "description": "PADARIA CENTRAL", "amountCents": -4250 },
+    { "purchaseDate": "2026-12-05", "description": "LOJA EXEMPLO Parcela 2/3", "amountCents": -15000 },
+    { "purchaseDate": "2026-12-08", "description": "ESTORNO COMPRA EXEMPLO", "amountCents": 3000 },
+    { "purchaseDate": "2026-12-12", "description": "POSTO EXEMPLO", "amountCents": -20000 },
+    { "purchaseDate": "2026-12-15", "description": "ASSINATURA EXEMPLO", "amountCents": -1990 }
+  ]
+}

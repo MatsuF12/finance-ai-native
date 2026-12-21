@@ -1,0 +1,12 @@
+{
+  "id": "VAR-03",
+  "tipo": "fatura",
+  "resultado": "ok",
+  "cartao": { "periodoCiclo": "2026-12-04", "closing_day": 3, "due_day": 10 },
+  "statementTotalCents": -18000,
+  "lancamentos": [
+    { "purchaseDate": "2026-12-04", "description": "PADARIA EXEMPLO", "amountCents": -1000 },
+    { "purchaseDate": "2026-12-05", "description": "LOJA DE ROUPAS EXEMPLO FILIAL 2", "amountCents": -15000 },
+    { "purchaseDate": "2026-12-08", "description": "POSTO EXEMPLO", "amountCents": -2000 }
+  ]
+}

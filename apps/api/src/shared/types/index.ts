@@ -20,7 +20,13 @@ export interface ExtractedStatement {
   confidenceLevel: ConfidenceLevel;
 }
 
-export type ExtractError = "unreadable-pdf" | "no-text-layer" | "no-transactions" | "invalid-statement-line";
+export type ExtractError =
+  | "unreadable-pdf"
+  | "no-text-layer"
+  | "no-transactions"
+  | "invalid-statement-line"
+  | "conferencia-divergente"
+  | "sinal-indeterminado";
 
 export interface ExtractSource {
   extract(bytes: Uint8Array): Promise<Result<ExtractedStatement, ExtractError>>;

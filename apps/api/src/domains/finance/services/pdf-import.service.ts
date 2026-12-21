@@ -1,4 +1,5 @@
 import { classifyModality, sanitizeExtractedText } from "@/domains/ai";
+import type { UserDocumentIndexer } from "@/domains/rag";
 import type { AccountRepository } from "@/domains/finance/ports/account-repository.port";
 import type { PdfImportRepository } from "@/domains/finance/ports/pdf-import-repository.port";
 import type { RunInTransaction, TransactionalRepositories } from "@/domains/finance/ports/unit-of-work.port";
@@ -8,7 +9,7 @@ import type { ProjectionService } from "@/domains/finance/services/projection.se
 import { recordImportedTransaction } from "@/domains/finance/services/transaction.service";
 import { buildTransferLeg, recordTransferLeg } from "@/domains/finance/services/transfer.service";
 import type { Account } from "@/domains/finance/types/account.types";
-import { EXTRACTION_FAILURE_MESSAGES } from "@/domains/finance/types/pdf-import-failure.types";
+import { extractionFailureMessage } from "@/domains/finance/types/pdf-import-failure.types";
 import type { CategoryName } from "@/domains/finance/types/category.types";
 import type {
   ConfirmationStatus,
@@ -113,6 +114,7 @@ interface PdfImportServiceDeps {
   extractSource: ExtractSource;
   runInTransaction: RunInTransaction;
   projection: ProjectionService;
+  documentIndexer?: UserDocumentIndexer;
 }
 
 export function createPdfImportService({
@@ -123,6 +125,7 @@ export function createPdfImportService({
   extractSource,
   runInTransaction,
   projection,
+  documentIndexer,
 }: PdfImportServiceDeps): PdfImportService {
   async function invoiceOf(userId: string, upload: PdfUpload): Promise<Result<Invoice | null, CreateImportError>> {
     if (upload.cardId === null && upload.statementPeriod === null) return { ok: true, value: null };
@@ -138,6 +141,28 @@ export function createPdfImportService({
       return { ok: false, error: "invalid-statement-cycle" };
     }
     return { ok: true, value: { cardId: card.id, cycleStart: upload.statementPeriod, closingDay: card.closingDay } };
+  }
+
+  async function indexImported(userId: string, imported: PdfImport): Promise<void> {
+    if (documentIndexer === undefined) return;
+    try {
+      const result = await documentIndexer.index(userId, imported);
+      if (!result.ok) logIndexFailure(result.error.code);
+    } catch (error) {
+      logIndexFailure(failureReason(error));
+    }
+  }
+
+  async function clearIndex(userId: string, importIds: string[]): Promise<void> {
+    if (documentIndexer === undefined) return;
+    for (const importId of importIds) {
+      try {
+        const result = await documentIndexer.removeDocument(userId, importId);
+        if (!result.ok) logCleanupFailure(result.error.code);
+      } catch (error) {
+        logCleanupFailure(failureReason(error));
+      }
+    }
   }
 
   async function removeOrphan(userId: string, key: string): Promise<void> {
@@ -165,8 +190,9 @@ export function createPdfImportService({
     current: PdfImport,
     scope: Scope,
     resolution: ConflictResolution,
-  ): Promise<"ok" | ConflictRejected["reason"]> {
+  ): Promise<string[] | ConflictRejected["reason"]> {
     const target: ImportStatus = current.lines.length === 0 ? "staged" : "under_review";
+    const discarded: string[] = [];
     try {
       await runInTransaction(async (repositories) => {
         const imports = repositories.importsFor(userId);
@@ -175,6 +201,7 @@ export function createPdfImportService({
           if (!(await imports.moveStatus(current.id, ["conflict"], "discarded"))) {
             throw new ConflictRejected("invalid-status");
           }
+          discarded.push(current.id);
           return;
         }
         if (!(await imports.moveStatus(current.id, ["conflict"], target))) {
@@ -184,9 +211,10 @@ export function createPdfImportService({
           if (!(await imports.moveStatus(rival.id, OPEN_STATUSES, "discarded"))) {
             throw new ConflictRejected("conflict-with-confirmed");
           }
+          discarded.push(rival.id);
         }
       });
-      return "ok";
+      return discarded;
     } catch (error) {
       if (error instanceof ConflictRejected) return error.reason;
       throw error;
@@ -256,8 +284,17 @@ export function createPdfImportService({
       if (original === null) throw new Error(`pdf_import ${importId} has no stored original`);
       const extraction = await extractSource.extract(original);
       if (!extraction.ok) {
-        await repo.setFailure(importId, extraction.error, EXTRACTION_FAILURE_MESSAGES[extraction.error]);
+        const message = extractionFailureMessage(extraction.error, current.cardId !== null);
+        await repo.setFailure(importId, extraction.error, message);
         return { ok: false, error: extraction.error };
+      }
+      if (!totalFecha(extraction.value)) {
+        await repo.setFailure(
+          importId,
+          "conferencia-divergente",
+          extractionFailureMessage("conferencia-divergente", current.cardId !== null),
+        );
+        return { ok: false, error: "conferencia-divergente" };
       }
       const otherAccounts =
         current.cardId === null
@@ -273,7 +310,9 @@ export function createPdfImportService({
           period: current.cardId === null ? prepared.period : null,
         });
       });
-      return { ok: true, value: await requireImport(repo, importId) };
+      const imported = await requireImport(repo, importId);
+      await indexImported(userId, imported);
+      return { ok: true, value: imported };
     },
     async confirmBatch(userId, importIds) {
       const repo = importsFor(userId);
@@ -315,8 +354,9 @@ export function createPdfImportService({
         await imports.deleteRecord(importId);
         return "removed" as const;
       });
-      if (outcome === "removed") return { ok: true, value: null };
-      return { ok: false, error: outcome };
+      if (outcome !== "removed") return { ok: false, error: outcome };
+      await clearIndex(userId, [importId]);
+      return { ok: true, value: null };
     },
     async latestConfirmed(userId) {
       const repo = importsFor(userId);
@@ -382,6 +422,7 @@ export function createPdfImportService({
       if (current === null) return { ok: false, error: "import-not-found" };
       if (!canMove(current.status, "discarded")) return { ok: false, error: "invalid-status" };
       if (!(await repo.moveStatus(importId, DISCARDABLE, "discarded"))) return { ok: false, error: "invalid-status" };
+      await clearIndex(userId, [importId]);
       return { ok: true, value: await requireImport(repo, importId) };
     },
     async resolveConflict(userId, importId, resolution) {
@@ -391,7 +432,8 @@ export function createPdfImportService({
       const scope = scopeOf(current);
       if (current.status !== "conflict" || scope === null) return { ok: false, error: "invalid-status" };
       const outcome = await resolveInTransaction(userId, current, scope, resolution);
-      if (outcome !== "ok") return { ok: false, error: outcome };
+      if (!Array.isArray(outcome)) return { ok: false, error: outcome };
+      await clearIndex(userId, outcome);
       return { ok: true, value: await requireImport(repo, importId) };
     },
     async confirmCounterpart(userId, importId, lineId, counterpartAccountId) {
@@ -584,6 +626,14 @@ interface Cycle {
   closingDay: number;
 }
 
+function totalFecha(statement: ExtractedStatement): boolean {
+  if (statement.statementTotalCents === null) return true;
+  return isStatementBalanced(
+    statement.rows.map((row) => row.amountCents),
+    statement.statementTotalCents,
+  );
+}
+
 function scopeOf(current: PdfImport): Scope | null {
   if (current.cardId !== null) {
     return current.periodStart === null
@@ -643,10 +693,10 @@ const TRANSITIONS: Record<ImportStatus, readonly ImportStatus[]> = {
   audit_pending: ["under_review", "confirmed", "discarded"],
   conflict: ["staged", "under_review", "discarded"],
   confirmed: [],
-  failed: [],
+  failed: ["discarded"],
   discarded: [],
 };
-const DISCARDABLE: readonly ImportStatus[] = ["staged", "audit_pending", "under_review", "conflict"];
+const DISCARDABLE: readonly ImportStatus[] = ["staged", "audit_pending", "under_review", "conflict", "failed"];
 const OPEN_STATUSES: readonly ImportStatus[] = ["staged", "audit_pending", "under_review", "conflict"];
 
 class ConflictRejected extends Error {
@@ -664,4 +714,12 @@ const PDF_SIGNATURE = new TextEncoder().encode("%PDF-");
 
 function hasPdfSignature(bytes: Uint8Array): boolean {
   return PDF_SIGNATURE.every((byte, index) => bytes[index] === byte);
+}
+
+function logIndexFailure(reason: string): void {
+  console.error(JSON.stringify({ message: "user document indexing failed", reason }));
+}
+
+function logCleanupFailure(reason: string): void {
+  console.error(JSON.stringify({ message: "user document cleanup failed", reason }));
 }

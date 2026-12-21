@@ -1,0 +1,35 @@
+{
+  "id": "FAL-01",
+  "descricao": "Extrato em que o subtotal de um dia (160,00) não bate com as saídas do dia (150,00)",
+  "pages": [
+    [
+      "Titular Exemplo",
+      "Conta 0000000-0",
+      "01 de dezembro de 2026 a 31 de dezembro de 2026 em R$",
+      "saldo inicial",
+      "100,00",
+      "rendimento líquido",
+      "+1,50",
+      "total de entradas",
+      "+300,00",
+      "total de saídas",
+      "-290,00",
+      "saldo final",
+      "111,50",
+      "03 dez 2026 total de entradas + 300,00",
+      "transferência recebida exemplo 200,00",
+      "depósito exemplo 100,00",
+      "total de saídas - 160,00",
+      "compra exemplo 150,00",
+      "tem alguma dúvida? Fale com a central de atendimento."
+    ],
+    [
+      "Titular Exemplo",
+      "Conta 0000000-0",
+      "01 de dezembro de 2026 a 31 de dezembro de 2026 em R$",
+      "05 dez 2026 total de saídas - 140,00",
+      "mercado exemplo 100,00",
+      "padaria exemplo 40,00"
+    ]
+  ]
+}

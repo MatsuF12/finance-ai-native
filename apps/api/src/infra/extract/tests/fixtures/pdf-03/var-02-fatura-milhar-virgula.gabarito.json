@@ -1,0 +1,12 @@
+{
+  "id": "VAR-02",
+  "tipo": "fatura",
+  "resultado": "ok",
+  "cartao": { "periodoCiclo": "2026-12-04", "closing_day": 3, "due_day": 10 },
+  "statementTotalCents": -1258023,
+  "lancamentos": [
+    { "purchaseDate": "2026-12-05", "description": "MERCADO EXEMPLO", "amountCents": -123456 },
+    { "purchaseDate": "2026-12-06", "description": "ELETRONICOS EXEMPLO Parcela 1/10", "amountCents": -1234567 },
+    { "purchaseDate": "2026-12-07", "description": "ESTORNO ELETRONICOS EXEMPLO", "amountCents": 100000 }
+  ]
+}

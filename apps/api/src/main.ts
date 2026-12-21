@@ -6,6 +6,7 @@ import { createPgDb, migrate } from "@/infra/db";
 import { createWorkerInference } from "@/infra/inference";
 import { createPerf } from "@/infra/perf";
 import { selectObjectStorage } from "@/infra/storage";
+import { openDocumentRag } from "@/domains/rag";
 
 const REQUEST_TIMEOUT_MS = 120_000;
 const HEADERS_TIMEOUT_MS = 15_000;
@@ -27,6 +28,7 @@ const app = createApp(
     cronSecret: config.cronSecret,
     webOrigin: config.webOrigin,
     perf,
+    documentRag: openDocumentRag(process.env),
   }),
 );
 

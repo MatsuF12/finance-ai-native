@@ -1,0 +1,16 @@
+{
+  "id": "CAR-02",
+  "descricao": "Fatura de cartão com 'Parcela N/M' em linha própria, abaixo da compra (não vira lançamento e a soma fecha)",
+  "pages": [
+    [
+      "Fatura do cartão exemplo",
+      "Cartão final 0000",
+      "Fechamento 03/12/2026",
+      "Vencimento 10/12/2026",
+      "05/12/2026 LOJA EXEMPLO -150,00",
+      "Parcela 2/3",
+      "08/12/2026 POSTO EXEMPLO -42,50",
+      "Total da fatura -192,50"
+    ]
+  ]
+}

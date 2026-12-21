@@ -40,6 +40,10 @@ export function createPdfImportRepository(db: Db, userId: string): PdfImportRepo
       const [record] = parseRecords(await db.query(FIND_BY_ID_SQL, [userId, id]));
       return record ?? null;
     },
+    async findActiveIds(ids) {
+      if (ids.length === 0) return [];
+      return (await db.query(FIND_ACTIVE_IDS_SQL, [userId, ids])).map((row) => String(row.id));
+    },
     async listRecords(includeHidden) {
       return parseRecords(await db.query(LIST_RECORDS_SQL, [userId, includeHidden]));
     },
@@ -169,6 +173,7 @@ const INSERT_IMPORT_SQL = `INSERT INTO pdf_import (user_id, file_hash, r2_key, a
   ON CONFLICT (user_id, file_hash) WHERE status NOT IN ('failed', 'discarded') DO NOTHING
   RETURNING ${RECORD_COLUMNS}`;
 const FIND_BY_ID_SQL = `SELECT ${RECORD_COLUMNS} FROM pdf_import WHERE user_id = $1 AND id = $2`;
+const FIND_ACTIVE_IDS_SQL = `SELECT id FROM pdf_import WHERE user_id = $1 AND id::text = ANY($2::text[]) AND hidden_at IS NULL AND status NOT IN ('failed', 'discarded')`;
 const LIST_RECORDS_SQL = `SELECT ${RECORD_COLUMNS} FROM pdf_import WHERE user_id = $1 AND ($2::boolean OR hidden_at IS NULL) ORDER BY created_at DESC`;
 const HIDE_SQL = `UPDATE pdf_import SET hidden_at = COALESCE(hidden_at, now()) WHERE user_id = $1 AND id = $2 RETURNING id`;
 const DELETE_CONFIRMATIONS_SQL = `DELETE FROM import_confirmation WHERE user_id = $1 AND pdf_import_id = $2`;

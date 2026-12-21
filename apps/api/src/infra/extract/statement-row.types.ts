@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ExtractedRow } from "@/shared/types";
 
 export const statementRowSchema = z.object({
   purchaseDate: z.iso.date(),
@@ -7,3 +8,8 @@ export const statementRowSchema = z.object({
 });
 
 export const statementRowsSchema = z.array(statementRowSchema);
+
+export interface ParsedStatement {
+  rows: ExtractedRow[];
+  unrecognizedLines: number;
+}

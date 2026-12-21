@@ -1,0 +1,18 @@
+{
+  "id": "FAL-02",
+  "descricao": "Fatura cujo total impresso (-400,00) não bate com a soma dos lançamentos (-382,40)",
+  "pages": [
+    [
+      "Fatura do cartão exemplo",
+      "Cartão final 0000",
+      "Fechamento 03/12/2026",
+      "Vencimento 10/12/2026",
+      "04/12/2026 PADARIA CENTRAL -42,50",
+      "05/12/2026 LOJA EXEMPLO Parcela 2/3 -150,00",
+      "08/12/2026 ESTORNO COMPRA EXEMPLO +30,00",
+      "12/12/2026 POSTO EXEMPLO -200,00",
+      "15/12/2026 ASSINATURA EXEMPLO -19,90",
+      "Total da fatura -400,00"
+    ]
+  ]
+}

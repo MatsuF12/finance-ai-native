@@ -57,3 +57,58 @@ function recordingFetch(sent: string[]): typeof fetch {
     return new Response(JSON.stringify({ text: "ok" }), { status: 200 });
   };
 }
+
+function ndjsonFetch(lines: unknown[], status = 200): typeof fetch {
+  return async () => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const line of lines) controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
+        controller.close();
+      },
+    });
+    return new Response(body, { status });
+  };
+}
+
+function inference(fetchImpl: typeof fetch) {
+  return createWorkerInference({ baseUrl: "https://worker.test", secret: "secret", fetchImpl });
+}
+
+const MESSAGES = [{ role: "user" as const, content: "oi" }];
+
+describe("worker inference streaming", () => {
+  it("forwards each delta as it arrives and returns the final output", async () => {
+    const deltas: string[] = [];
+    const port = inference(ndjsonFetch([{ delta: "Gastou " }, { delta: "80," }, { output: { text: "Gastou 80," } }]));
+
+    const result = await port.generate(MESSAGES, undefined, undefined, (text) => deltas.push(text));
+
+    expect(deltas).toEqual(["Gastou ", "80,"]);
+    expect(result).toEqual({ ok: true, value: { kind: "text", text: "Gastou 80," } });
+  });
+
+  it("maps an in-stream quota error to quota-exhausted", async () => {
+    const port = inference(ndjsonFetch([{ error: "quota_exhausted" }]));
+
+    const result = await port.generate(MESSAGES, undefined, undefined, () => undefined);
+
+    expect(result).toEqual({ ok: false, error: "quota-exhausted" });
+  });
+
+  it("maps a 503 before the stream to unavailable", async () => {
+    const port = inference(ndjsonFetch([], 503));
+
+    const result = await port.generate(MESSAGES, undefined, undefined, () => undefined);
+
+    expect(result).toEqual({ ok: false, error: "unavailable" });
+  });
+
+  it("fails when the stream ends without an output line", async () => {
+    const port = inference(ndjsonFetch([{ delta: "parcial" }]));
+
+    const result = await port.generate(MESSAGES, undefined, undefined, () => undefined);
+
+    expect(result).toEqual({ ok: false, error: "failed" });
+  });
+});

@@ -1,0 +1,13 @@
+{
+  "id": "VAR-01",
+  "descricao": "Extrato de conta com data 'DD MMM AAAA' em português (caixa alta e minúscula) e sinal separado do valor",
+  "pages": [
+    [
+      "Extrato da conta exemplo",
+      "01 DEZ 2026 SALARIO EXEMPLO + 300,00",
+      "02 DEZ 2026 PIX ENVIADO EXEMPLO - 45,90",
+      "09 dez 2026 TRANSFERENCIA EXEMPLO - 10,00",
+      "Total do período 244,10"
+    ]
+  ]
+}

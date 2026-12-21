@@ -1,0 +1,13 @@
+{
+  "id": "FAL-03",
+  "descricao": "Fatura com um lançamento sem sinal e sem seção (não dá para saber se é compra ou estorno)",
+  "pages": [
+    [
+      "Fatura do cartão exemplo",
+      "Fechamento 03/12/2026",
+      "05/12/2026 PADARIA CENTRAL -42,50",
+      "06/12/2026 POSTO EXEMPLO 150,00",
+      "Total da fatura -192,50"
+    ]
+  ]
+}

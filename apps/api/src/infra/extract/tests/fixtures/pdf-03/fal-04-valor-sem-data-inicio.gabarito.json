@@ -1,0 +1,8 @@
+{
+  "id": "FAL-04",
+  "tipo": "fatura",
+  "resultado": "erro",
+  "erroEsperado": "invalid-statement-line",
+  "linhaDefeituosa": "-42,50",
+  "statementTotalCents": -19250
+}

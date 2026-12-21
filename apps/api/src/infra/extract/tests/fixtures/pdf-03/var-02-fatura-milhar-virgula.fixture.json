@@ -1,0 +1,15 @@
+{
+  "id": "VAR-02",
+  "descricao": "Fatura com valor em milhar e vírgula decimal (1.234,56) e parcela 'Parcela 1/10'",
+  "pages": [
+    [
+      "Fatura do cartão exemplo",
+      "Fechamento 03/12/2026",
+      "Vencimento 10/12/2026",
+      "05/12/2026 MERCADO EXEMPLO -1.234,56",
+      "06/12/2026 ELETRONICOS EXEMPLO Parcela 1/10 -12.345,67",
+      "07/12/2026 ESTORNO ELETRONICOS EXEMPLO +1.000,00",
+      "Total da fatura -12.580,23"
+    ]
+  ]
+}
