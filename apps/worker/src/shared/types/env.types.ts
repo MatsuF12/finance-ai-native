@@ -15,6 +15,7 @@ export interface WorkersAiTool {
 export interface WorkersAiInput {
   messages: WorkersAiMessage[];
   tools?: WorkersAiTool[];
+  temperature?: number;
 }
 
 export interface WorkersAiBinding {
@@ -23,12 +24,13 @@ export interface WorkersAiBinding {
 
 export interface Env {
   AI: WorkersAiBinding;
-  ENVIRONMENT?: string;
+  ENVIRONMENT?: "production" | "development";
   WORKERS_AI_MODEL?: string;
   OLLAMA_BASE_URL?: string;
   OLLAMA_MODEL?: string;
-  FALLBACK_PROVIDER?: string;
+  FALLBACK_PROVIDER?: "workers-ai" | "ollama";
   WORKER_SHARED_SECRET?: string;
   CRON_SECRET?: string;
   API_BASE_URL?: string;
+  PERF_LOGS?: string;
 }

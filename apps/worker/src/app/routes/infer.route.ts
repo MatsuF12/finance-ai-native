@@ -1,6 +1,5 @@
 import { QuotaExhaustedError, inferRequestSchema, type InferenceProvider } from "@/domains/ai";
 
-// The API retries 503 (FS-33). 429 means the free quota is spent, so the API does not retry it.
 export async function handleInfer(request: Request, provider: InferenceProvider): Promise<Response> {
   const parsed = inferRequestSchema.safeParse(await readJson(request));
   if (!parsed.success) return Response.json({ error: "invalid_body" }, { status: 400 });
@@ -13,7 +12,6 @@ export async function handleInfer(request: Request, provider: InferenceProvider)
   }
 }
 
-// Only a timeout or an upstream 503 is retryable (FS-33). Any other failure is ours to fix.
 function isUpstreamUnavailable(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   if ("name" in error && (error.name === "TimeoutError" || error.name === "AbortError")) return true;

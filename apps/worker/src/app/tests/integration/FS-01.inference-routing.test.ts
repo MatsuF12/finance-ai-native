@@ -64,7 +64,7 @@ describe("FS-01 inference routing", () => {
     expect(ai.calls).toEqual([
       {
         model: PRODUCTION_MODEL,
-        input: { messages: [{ role: "user", content: "Quanto gastei?" }] },
+        input: { messages: [{ role: "user", content: "Quanto gastei?" }], temperature: 0 },
       },
     ]);
     expect(fetchSpy).not.toHaveBeenCalled();

@@ -47,14 +47,15 @@ function resolveOllama(config: EnvConfig): ProviderConfig {
     throw new Error("OLLAMA_BASE_URL is required for Ollama.");
   }
   const model = config.OLLAMA_MODEL ?? DEVELOPMENT_MODEL;
-  if (model !== DEVELOPMENT_MODEL) {
-    throw new Error(`Ollama must run ${DEVELOPMENT_MODEL} (FS-23).`);
+  if (!DEVELOPMENT_MODELS.includes(model)) {
+    throw new Error(`Ollama must run ${DEVELOPMENT_MODELS.join(" or ")} (FS-23, ADR-025).`);
   }
   return { name: "ollama", baseUrl: config.OLLAMA_BASE_URL, model };
 }
 
 const PRODUCTION_MODEL = "@cf/zai-org/glm-4.7-flash";
 const DEVELOPMENT_MODEL = "qwen2.5:14b";
+const DEVELOPMENT_MODELS: readonly string[] = [DEVELOPMENT_MODEL, "gemma4:e2b"];
 
 const emptyAsUndefined = (value: unknown): unknown => (value === "" ? undefined : value);
 

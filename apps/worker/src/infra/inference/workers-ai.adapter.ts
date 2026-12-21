@@ -34,7 +34,7 @@ export class WorkersAiProvider implements InferenceProvider {
 }
 
 function toWorkersAiInput({ messages, tools }: InferRequest): WorkersAiInput {
-  return { messages: messages.map(toWorkersAiMessage), tools: tools?.map(toWorkersAiTool) };
+  return { messages: messages.map(toWorkersAiMessage), tools: tools?.map(toWorkersAiTool), temperature: TEMPERATURE };
 }
 
 function toWorkersAiMessage(message: ChatMessage): WorkersAiMessage {
@@ -70,6 +70,7 @@ function isQuotaError(error: unknown): boolean {
 }
 
 const WORKERS_AI_QUOTA_CODE = 3036;
+const TEMPERATURE = 0;
 
 const workersAiToolCallSchema = z.object({
   id: z.string(),

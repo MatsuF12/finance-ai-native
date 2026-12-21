@@ -1,7 +1,6 @@
 import type { Env } from "@/shared";
-import { callApiRoute } from "@/app/scheduled/call-api-route";
+import { callApiRoute, type CronReport } from "@/app/scheduled/call-api-route";
 
-// In-app only (FS-22): the API stores the summary, and the worker sends nothing else.
-export function generateSummaries(env: Env, fetchImpl: typeof fetch = fetch): Promise<void> {
+export function generateSummaries(env: Env, fetchImpl: typeof fetch = fetch): Promise<CronReport | null> {
   return callApiRoute(env, "summary generation", "/summaries/generate", fetchImpl);
 }

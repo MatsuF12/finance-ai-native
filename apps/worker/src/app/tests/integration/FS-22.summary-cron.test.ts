@@ -20,7 +20,7 @@ describe("FS-22: in-app summary cron", () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(input), init });
-      return Response.json({ generated: 1 });
+      return Response.json({ processed: 1, failed: 0 });
     });
 
     await worker.scheduled({} as ScheduledController, cronEnv());
@@ -42,20 +42,44 @@ describe("FS-22: in-app summary cron", () => {
     await expect(worker.scheduled({} as ScheduledController, cronEnv())).resolves.toBeUndefined();
 
     expect(calls).toEqual([`${API_URL}/budget/close`, `${API_URL}/summaries/generate`]);
-    expect(logged).toHaveBeenCalledWith(new Error("budget close failed with status 503"));
+    expect(logged).toHaveBeenCalledWith(
+      JSON.stringify({ message: "cron job failed", job: "budget close", error: "budget close failed with status 503" }),
+    );
   });
 
   it("FS-22 negative test: the summary run sends no e-mail, only the one API call", async () => {
     const calls: string[] = [];
     const fakeFetch = async (input: string | URL | Request) => {
       calls.push(String(input));
-      return Response.json({ generated: 2 });
+      return Response.json({ processed: 2, failed: 0 });
     };
 
     await generateSummaries(cronEnv(), fakeFetch);
 
     expect(calls).toEqual([`${API_URL}/summaries/generate`]);
     expect(calls.some((url) => /mail|resend|smtp/i.test(url))).toBe(false);
+  });
+
+  it("a partial summary run fails the job with the counts, and the budget close still runs first", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+      calls.push(String(input));
+      return calls.length === 1
+        ? Response.json({ processed: 0, failed: 0 })
+        : Response.json({ processed: 4, failed: 1 }, { status: 500 });
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await worker.scheduled({} as ScheduledController, cronEnv());
+
+    expect(calls).toEqual([`${API_URL}/budget/close`, `${API_URL}/summaries/generate`]);
+    expect(logged).toHaveBeenCalledWith(
+      JSON.stringify({
+        message: "cron job failed",
+        job: "summary generation",
+        error: "summary generation failed with status 500 (processed 4, failed 1)",
+      }),
+    );
   });
 
   it("fails the run when the API refuses the summary", async () => {
@@ -70,7 +94,7 @@ describe("FS-22: in-app summary cron", () => {
     const calls: string[] = [];
     const fakeFetch = async (input: string | URL | Request) => {
       calls.push(String(input));
-      return Response.json({ generated: 0 });
+      return Response.json({ processed: 0, failed: 0 });
     };
 
     await expect(generateSummaries(createEnv({ API_BASE_URL: API_URL }), fakeFetch)).rejects.toThrow("not configured");

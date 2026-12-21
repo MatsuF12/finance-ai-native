@@ -4,6 +4,7 @@ import { createEnv, createFakeAi, createFakeFetch, promptBody } from "@/app/test
 
 const PRODUCTION_MODEL = "@cf/zai-org/glm-4.7-flash";
 const DEVELOPMENT_MODEL = "qwen2.5:14b";
+const EXCEPTION_MODEL = "gemma4:e2b";
 const OLLAMA_URL = "http://ollama.test:11434";
 
 afterEach(() => {
@@ -22,7 +23,12 @@ describe("FS-23 model per environment", () => {
     expect(calls).toEqual([
       {
         url: `${OLLAMA_URL}/api/chat`,
-        body: { model: DEVELOPMENT_MODEL, messages: [{ role: "user", content: "oi" }], stream: false },
+        body: {
+          model: DEVELOPMENT_MODEL,
+          messages: [{ role: "user", content: "oi" }],
+          stream: false,
+          options: { num_ctx: 32_768, temperature: 0 },
+        },
       },
     ]);
   });
@@ -66,5 +72,50 @@ describe("FS-23 model per environment", () => {
     expect(() => createInferenceProvider(createEnv({ ENVIRONMENT: "production" }))).toThrow(
       "WORKERS_AI_MODEL is required",
     );
+  });
+
+  it("default: development without OLLAMA_MODEL, or with an empty one, stays on Qwen", async () => {
+    const { calls, fakeFetch } = createFakeFetch();
+    vi.stubGlobal("fetch", fakeFetch);
+    const provider = createInferenceProvider(
+      createEnv({ ENVIRONMENT: "development", OLLAMA_BASE_URL: OLLAMA_URL, OLLAMA_MODEL: "" }),
+    );
+
+    await provider.generate(promptBody("oi"));
+
+    expect(calls).toMatchObject([{ url: `${OLLAMA_URL}/api/chat`, body: { model: DEVELOPMENT_MODEL } }]);
+  });
+
+  it("exception: development accepts gemma4:e2b via OLLAMA_MODEL (ADR-025)", async () => {
+    const { calls, fakeFetch } = createFakeFetch();
+    vi.stubGlobal("fetch", fakeFetch);
+    const provider = createInferenceProvider(
+      createEnv({ ENVIRONMENT: "development", OLLAMA_BASE_URL: OLLAMA_URL, OLLAMA_MODEL: EXCEPTION_MODEL }),
+    );
+
+    const response = await provider.generate(promptBody("oi"));
+
+    expect(response).toEqual({ text: "ok" });
+    expect(calls).toMatchObject([{ url: `${OLLAMA_URL}/api/chat`, body: { model: EXCEPTION_MODEL } }]);
+  });
+
+  it("rejects an unknown model in development", () => {
+    expect(() =>
+      createInferenceProvider(
+        createEnv({ ENVIRONMENT: "development", OLLAMA_BASE_URL: OLLAMA_URL, OLLAMA_MODEL: "llama3.1:8b" }),
+      ),
+    ).toThrow("Ollama must run qwen2.5:14b or gemma4:e2b");
+  });
+
+  it("production rejects the development exception, even with GLM configured", () => {
+    expect(() =>
+      createInferenceProvider(
+        createEnv({
+          ENVIRONMENT: "production",
+          WORKERS_AI_MODEL: PRODUCTION_MODEL,
+          OLLAMA_MODEL: EXCEPTION_MODEL,
+        }),
+      ),
+    ).toThrow("Production must not configure Ollama");
   });
 });
