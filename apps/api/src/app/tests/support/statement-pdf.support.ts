@@ -8,7 +8,25 @@ export function buildStatementPdf(lines: readonly string[]): Uint8Array {
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ]);
+}
+
+export function buildStatementPagesPdf(pages: readonly (readonly string[])[]): Uint8Array {
+  const fontId = 3 + 2 * pages.length;
+  const pageObjects = pages.flatMap((lines, index) => {
+    const content = ["BT", "/F1 11 Tf", ...lines.map((line, row) => `1 0 0 1 50 ${780 - row * 16} Tm (${escapeText(line)}) Tj`), "ET"].join("\n");
+    return [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${4 + 2 * index} 0 R /Resources << /Font << /F1 ${fontId} 0 R >> >> >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ];
+  });
+  const kids = pages.map((_, index) => `${3 + 2 * index} 0 R`).join(" ");
+  return assemble([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`,
+    ...pageObjects,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
   ]);
 }
 
@@ -85,7 +103,9 @@ export interface BatchedImport {
 }
 
 function escapeText(text: string): string {
-  return text.replace(/[\\()]/g, (character) => `\\${character}`);
+  return text
+    .replace(/[\\()]/g, (character) => `\\${character}`)
+    .replace(/[^\x00-\x7f]/g, (character) => `\\${character.charCodeAt(0).toString(8).padStart(3, "0")}`);
 }
 
 function assemble(objects: readonly string[]): Uint8Array {

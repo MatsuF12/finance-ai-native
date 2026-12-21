@@ -23,5 +23,10 @@ export type ChatMessage =
 export type InferenceReply = { kind: "text"; text: string } | { kind: "tool_calls"; toolCalls: ToolCall[] };
 
 export interface InferencePort {
-  generate(messages: ChatMessage[], tools?: ToolSpec[]): Promise<Result<InferenceReply, InferenceFailure>>;
+  generate(
+    messages: ChatMessage[],
+    tools?: ToolSpec[],
+    signal?: AbortSignal,
+    onDelta?: (text: string) => void,
+  ): Promise<Result<InferenceReply, InferenceFailure>>;
 }

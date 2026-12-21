@@ -12,7 +12,9 @@ export interface AllowlistRequest {
 export type AllowlistResult = { ok: true; tool: ToolDefinition<unknown> } | { ok: false; error: ToolError };
 
 function canWrite(request: AllowlistRequest): boolean {
-  return request.context === "conversation" && request.state.pendingAction === null;
+  return (
+    request.context === "conversation" && request.state.mode === "conversation" && request.state.pendingAction === null
+  );
 }
 
 export function allowedTools(registry: ToolRegistry, request: AllowlistRequest): ToolDefinition<unknown>[] {

@@ -43,9 +43,24 @@ export interface StagingTools {
   discardImport(importId: string): Promise<Result<null, string>>;
 }
 
+export interface CommitmentItem {
+  description: string;
+  number: number;
+  count: number;
+  amount: string;
+  plannedDate: string;
+}
+
+export interface CommitmentsInput {
+  from?: string;
+  until?: string;
+  days?: number;
+}
+
 export interface QuestionTools {
   readMonthSummary(): Promise<MonthSummary>;
   readLastConfirmedWrite(): Promise<ConfirmedWrite | null>;
+  readCommitments(userId: string, input: CommitmentsInput): Promise<CommitmentItem[]>;
 }
 
 export interface AssistantTools {

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z, type ZodType } from "zod";
 import type { ToolSpec } from "@/domains/ai/ports/inference.port";
 import type { AssistantContext, ToolContext, ToolDefinition, ToolResult } from "@/domains/ai/tools/tool.types";
 
@@ -18,6 +18,7 @@ export function createToolRegistry(): ToolRegistry {
     register(definition) {
       if (!TOOL_NAME_PATTERN.test(definition.name)) throw new Error(`invalid tool name: ${definition.name}`);
       if (tools.has(definition.name)) throw new Error(`duplicate tool name: ${definition.name}`);
+      if (!isStrictSchema(definition.inputSchema)) throw new Error(`tool input must be strict: ${definition.name}`);
       tools.set(definition.name, definition);
     },
     get(name) {
@@ -29,6 +30,7 @@ export function createToolRegistry(): ToolRegistry {
     listForContext(context) {
       return [...tools.values()].filter((tool) => tool.contexts.includes(context));
     },
+    // Não checa allowlist: o chamador deve passar por enforceAllowlist antes.
     async run(name, rawInput, ctx, context) {
       const tool = tools.get(name);
       if (tool === undefined) return { ok: false, error: { code: "unknown-tool", message: "unknown tool" } };
@@ -40,6 +42,10 @@ export function createToolRegistry(): ToolRegistry {
       return tool.execute(parsed.data, ctx);
     },
   };
+}
+
+function isStrictSchema(schema: ZodType): boolean {
+  return (z.toJSONSchema(schema, { io: "input" }) as { additionalProperties?: unknown }).additionalProperties === false;
 }
 
 export function toModelToolSpecs(definitions: readonly ToolDefinition<unknown>[]): ToolSpec[] {

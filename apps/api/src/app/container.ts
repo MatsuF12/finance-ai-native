@@ -39,11 +39,17 @@ import {
   type TransferService,
 } from "@/domains/finance";
 import type { RunInTransaction, TransactionalRepositories } from "@/domains/finance";
-import { createAssistantService, type AssistantService, type InferencePort } from "@/domains/ai";
+import {
+  createAssistantConversationRepository,
+  createAssistantService,
+  type AssistantService,
+  type InferencePort,
+} from "@/domains/ai";
 import { createAssistantTools } from "@/app/assistant/assistant-tools";
 import type { Db } from "@/infra/db";
 import { createPgFailureLimiter, type FailureLimiter } from "@/infra/rate-limit";
 import { createUnpdfExtractSource } from "@/infra/extract";
+import { createUserDocumentIndexer, type IndexerDeps } from "@/domains/rag";
 import { createPerf, measureDb, measureKeys, measureStorage } from "@/infra/perf";
 import type { Clock, ExtractSource, ObjectStorage, Perf } from "@/shared/types";
 
@@ -84,6 +90,7 @@ interface ContainerOptions {
   webOrigin?: string;
   extractSource?: ExtractSource;
   perf?: Perf;
+  documentRag?: IndexerDeps;
 }
 
 export function createContainer({
@@ -97,6 +104,7 @@ export function createContainer({
   webOrigin,
   extractSource = createUnpdfExtractSource(),
   perf = createPerf({ enabled: false }),
+  documentRag,
 }: ContainerOptions): Container {
   const db = measureDb(rawDb, perf);
   const storage = measureStorage(rawStorage, perf);
@@ -146,10 +154,16 @@ export function createContainer({
     extractSource,
     runInTransaction,
     projection,
+    documentIndexer: documentRag === undefined ? undefined : createUserDocumentIndexer(documentRag),
   });
   const assistant = createAssistantService({
     inference,
-    toolsFor: createAssistantTools({ pdfImports, transfers, dashboard, clock }),
+    toolsFor: createAssistantTools({ pdfImports, transfers, dashboard, budgets, installmentsFor, clock }),
+    conversationsFor: (userId) => createAssistantConversationRepository(db, userId),
+    documentSearch:
+      documentRag === undefined
+        ? undefined
+        : { ...documentRag, activeDocumentIds: (userId, ids) => importsFor(userId).findActiveIds(ids) },
   });
 
   return {

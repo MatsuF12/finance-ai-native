@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAssistantTools } from "@/app/assistant/assistant-tools";
+import { createInstallmentRepository } from "@/domains/finance";
 import { countRows, createAccountFor, createTestApp, USER_A, type TestApp } from "@/app/tests/support/test-app.support";
 import { BALANCED_LINES, confirmAssistantImport, postAssistantMessage } from "@/app/tests/support/assistant.support";
 
 const EXTRACTION_TOOLS = ["extractStatement", "persistConfirmedImport"];
-const QUESTION_TOOLS = ["readLastConfirmedWrite", "readMonthSummary"];
+const QUESTION_TOOLS = ["readCommitments", "readLastConfirmedWrite", "readMonthSummary"];
 
 describe("FS-31: AI bound, two isolated contexts", () => {
   let testApp: TestApp;
@@ -18,8 +19,9 @@ describe("FS-31: AI bound, two isolated contexts", () => {
   });
 
   function toolsOfUserA() {
-    const { pdfImports, transfers, dashboard } = testApp.container;
-    return createAssistantTools({ pdfImports, transfers, dashboard, clock: testApp.clock })(USER_A);
+    const { pdfImports, transfers, dashboard, budgets } = testApp.container;
+    const installmentsFor = (userId: string) => createInstallmentRepository(testApp.db, userId);
+    return createAssistantTools({ pdfImports, transfers, dashboard, budgets, installmentsFor, clock: testApp.clock })(USER_A);
   }
 
   it("routes a message with a PDF to the extraction context", async () => {
@@ -53,6 +55,15 @@ describe("FS-31: AI bound, two isolated contexts", () => {
 
     expect(names.sort()).toEqual(QUESTION_TOOLS);
     for (const write of EXTRACTION_TOOLS) expect(names).not.toContain(write);
+  });
+
+  it("the questions system prompt forbids writes, invented figures and tables", async () => {
+    await postAssistantMessage(testApp, USER_A, { message: "Crie um cartão para mim" });
+
+    const system = testApp.inference.calls[0]?.messages[0];
+    for (const fragment of ["Você só consulta dados", "tela correspondente do app", "Não invente valores", "Não use tabelas"]) {
+      expect(system).toMatchObject({ role: "system", content: expect.stringContaining(fragment) });
+    }
   });
 
   it("a plain question writes nothing", async () => {

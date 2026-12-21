@@ -7,6 +7,7 @@ interface MessageFields {
   message?: string;
   lines?: readonly string[];
   accountId?: string | null;
+  conversationId?: string;
 }
 
 export async function postAssistantMessage(testApp: TestApp, userId: string, fields: MessageFields = {}) {
@@ -17,6 +18,7 @@ export async function postAssistantMessage(testApp: TestApp, userId: string, fie
     form.append("file", new File([bytes], "extrato.pdf", { type: "application/pdf" }));
   }
   if (fields.accountId) form.append("account_id", fields.accountId);
+  if (fields.conversationId) form.append("conversation_id", fields.conversationId);
   return testApp.app.request("/assistant/messages", {
     method: "POST",
     headers: { Authorization: `Bearer ${await tokenFor(userId)}` },

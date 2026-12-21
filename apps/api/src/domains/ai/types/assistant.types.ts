@@ -9,6 +9,7 @@ export const assistantMessageFormSchema = z
     account_id: z.uuid().optional(),
     card_id: z.uuid().optional(),
     statement_period: z.iso.date().optional(),
+    conversation_id: z.uuid().optional(),
   })
   .refine((form) => form.file !== undefined || form.message.length > 0, {
     message: "send a message or a PDF",
@@ -19,5 +20,6 @@ export const assistantMessageFormSchema = z
   });
 
 export const assistantImportParamSchema = z.object({ id: z.uuid() });
+export const assistantConversationParamSchema = z.object({ id: z.uuid() });
 
 export type AssistantMessageForm = z.output<typeof assistantMessageFormSchema>;

@@ -1,18 +1,30 @@
 import {
   formatCentsToDecimal,
-  firstOfMonth,
   type DashboardService,
+  type Installment,
+  type InstallmentRepository,
   type PdfImport,
   type PdfImportService,
   type TransferService,
 } from "@/domains/finance";
-import type { AssistantTools, ConfirmedWrite, StatementPreview } from "@/domains/ai";
+import { addDays } from "@/domains/finance/utils/date.util";
+import { budgetMonthOf } from "@/domains/finance/utils/budget-period.util";
+import type { BudgetService } from "@/domains/finance/services/budget.service";
+import type {
+  AssistantTools,
+  CommitmentItem,
+  CommitmentsInput,
+  ConfirmedWrite,
+  StatementPreview,
+} from "@/domains/ai";
 import type { Clock } from "@/shared/types";
 
 interface AssistantToolDeps {
   pdfImports: PdfImportService;
   transfers: TransferService;
   dashboard: DashboardService;
+  budgets: BudgetService;
+  installmentsFor: (userId: string) => InstallmentRepository;
   clock: Clock;
 }
 
@@ -50,7 +62,8 @@ export function createAssistantTools(deps: AssistantToolDeps): (userId: string) 
     },
     questions: {
       async readMonthSummary() {
-        const competenceMonth = firstOfMonth(deps.clock.today());
+        const budget = await deps.budgets.get(userId);
+        const competenceMonth = budgetMonthOf(deps.clock.today(), budget.startDay);
         const dashboard = await deps.dashboard.build(userId, competenceMonth);
         return {
           competenceMonth,
@@ -62,8 +75,34 @@ export function createAssistantTools(deps: AssistantToolDeps): (userId: string) 
         const found = await deps.pdfImports.latestConfirmed(userId);
         return found === null ? null : toConfirmedWrite(found);
       },
+      async readCommitments(ownerId, input) {
+        const window = commitmentWindowOf(input, deps.clock.today());
+        const rows = await deps.installmentsFor(ownerId).listCommitments({
+          from: window.from,
+          until: addDays(window.until, 1),
+        });
+        return rows.map(toCommitmentItem);
+      },
     },
   });
+}
+
+function commitmentWindowOf(input: CommitmentsInput, today: string): { from: string; until: string } {
+  if (input.days !== undefined) return { from: today, until: addDays(today, input.days - 1) };
+  if (input.from === undefined || input.until === undefined) {
+    throw new Error("commitments window needs days, or from and until");
+  }
+  return { from: input.from, until: input.until };
+}
+
+function toCommitmentItem(item: Installment): CommitmentItem {
+  return {
+    description: item.description,
+    number: item.number,
+    count: item.count,
+    amount: formatCentsToDecimal(item.amountCents),
+    plannedDate: item.plannedDate,
+  };
 }
 
 function toPreview(item: PdfImport): StatementPreview {

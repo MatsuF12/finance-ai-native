@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAssistantTools } from "@/app/assistant/assistant-tools";
+import { createInstallmentRepository } from "@/domains/finance";
 import { createAccountFor, createTestApp, USER_A, type TestApp } from "@/app/tests/support/test-app.support";
 import { BALANCED_LINES, confirmAssistantImport, postAssistantMessage } from "@/app/tests/support/assistant.support";
 
@@ -43,9 +44,16 @@ describe("FS-19: assistant uses function calls, no MCP, no RAG", () => {
   });
 
   it("FS-19 negative test: history comes from the read tools only, not an MCP server or retrieval index", () => {
-    const { pdfImports, transfers, dashboard } = testApp.container;
-    const tools = createAssistantTools({ pdfImports, transfers, dashboard, clock: testApp.clock })(USER_A);
+    const { pdfImports, transfers, dashboard, budgets } = testApp.container;
+    const tools = createAssistantTools({
+      pdfImports,
+      transfers,
+      dashboard,
+      budgets,
+      installmentsFor: (userId) => createInstallmentRepository(testApp.db, userId),
+      clock: testApp.clock,
+    })(USER_A);
 
-    expect(Object.keys(tools.questions).sort()).toEqual(["readLastConfirmedWrite", "readMonthSummary"]);
+    expect(Object.keys(tools.questions).sort()).toEqual(["readCommitments", "readLastConfirmedWrite", "readMonthSummary"]);
   });
 });

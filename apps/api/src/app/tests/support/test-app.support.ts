@@ -1,6 +1,7 @@
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import { createPgliteDb, migrate } from "@/infra/db";
 import { createMemoryObjectStorage } from "@/infra/storage";
+import type { IndexerDeps } from "@/domains/rag";
 import { createApp, createContainer } from "@/app";
 import { createTransferBodySchema } from "@/domains/finance";
 import type { Clock, ExtractSource, Perf } from "@/shared/types";
@@ -39,7 +40,13 @@ export function createFixedClock(day: string): FixedClock {
 }
 
 export async function createTestApp(
-  options: { today?: string; inference?: FakeInference; extractSource?: ExtractSource; perf?: Perf } = {},
+  options: {
+    today?: string;
+    inference?: FakeInference;
+    extractSource?: ExtractSource;
+    perf?: Perf;
+    documentRag?: IndexerDeps;
+  } = {},
 ) {
   const db = createPgliteDb();
   await migrate(db);
@@ -57,6 +64,7 @@ export async function createTestApp(
     webOrigin: TEST_WEB_ORIGIN,
     extractSource: options.extractSource,
     perf: options.perf,
+    documentRag: options.documentRag,
   });
   const app = createApp(container);
   return { app, db, storage, clock, container, inference };

@@ -17,7 +17,7 @@ import {
 } from "@/app/tests/support/statement-pdf.support";
 
 const CHECKING_PDF = ["05/11/2026 TRANSFERENCIA PARA POUPANCA -100,00", "Total da fatura -100,00"];
-const SAVINGS_PDF = ["06/11/2026 TRANSFERENCIA DA CORRENTE 100,00", "Total da fatura 100,00"];
+const SAVINGS_PDF = ["06/11/2026 TRANSFERENCIA DA CORRENTE + 100,00", "Total da fatura 100,00"];
 const BAKERY_PDF = ["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"];
 
 interface TransactionBody {

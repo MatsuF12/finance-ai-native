@@ -214,4 +214,15 @@ describe("enforceAllowlist", () => {
       error: { code: "tool-not-allowed", message: "tool not allowed in this context" },
     });
   });
+
+  it("blocks write tools when the state mode is not conversation, even if the context says so", () => {
+    const registry = buildRegistry();
+    const mismatch = request({ context: "conversation", state: { mode: "question", pendingAction: null } });
+
+    expect(names(allowedTools(registry, mismatch))).toEqual(["read_last_write"]);
+    expect(enforceAllowlist(registry, mismatch, "create_card")).toEqual({
+      ok: false,
+      error: { code: "tool-not-allowed", message: "tool not allowed in this context" },
+    });
+  });
 });

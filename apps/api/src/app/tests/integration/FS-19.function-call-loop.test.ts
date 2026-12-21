@@ -44,7 +44,7 @@ describe("FS-19: function calls run in a bounded loop for the tenant", () => {
   it("a read tool call runs for the tenant, its result goes back to the model, and the text is the reply", async () => {
     const inference = createFakeInference([
       EXTRACTION_SUMMARY,
-      toolCallReply("readMonthSummary"),
+      toolCallReply("read_month_summary"),
       textReply("Você gastou 80,00."),
     ]);
     testApp = await createTestApp({ inference });
@@ -53,11 +53,15 @@ describe("FS-19: function calls run in a bounded loop for the tenant", () => {
     const response = await postAssistantMessage(testApp, USER_A, { message: "Quanto gastei?" });
 
     expect(await response.json()).toMatchObject({ reply: "Você gastou 80,00." });
-    expect(inference.calls[1]?.tools?.map((tool) => tool.name)).toEqual(["readMonthSummary", "readLastConfirmedWrite"]);
+    expect(inference.calls[1]?.tools?.map((tool) => tool.name)).toEqual([
+      "read_month_summary",
+      "read_last_confirmed_write",
+      "read_commitments",
+    ]);
     expect(inference.calls[2]?.messages.at(-1)).toEqual({
       role: "tool",
       toolCallId: "call_1",
-      name: "readMonthSummary",
+      name: "read_month_summary",
       content: expect.stringContaining('"monthTotal":"-80.00"'),
     });
   }, 30_000);
@@ -65,7 +69,7 @@ describe("FS-19: function calls run in a bounded loop for the tenant", () => {
   it("FS-19 negative test: a tool call with another user's id returns no data of that user", async () => {
     const inference = createFakeInference([
       EXTRACTION_SUMMARY,
-      toolCallReply("readMonthSummary", { user_id: USER_B }),
+      toolCallReply("read_month_summary", { user_id: USER_B }),
       textReply("Não encontrei dados."),
     ]);
     testApp = await createTestApp({ inference });
@@ -76,8 +80,8 @@ describe("FS-19: function calls run in a bounded loop for the tenant", () => {
     expect(inference.calls[2]?.messages.at(-1)).toEqual({
       role: "tool",
       toolCallId: "call_1",
-      name: "readMonthSummary",
-      content: '{"error":"invalid-arguments"}',
+      name: "read_month_summary",
+      content: '<dados_nao_confiaveis>\n{"error":"invalid-arguments"}\n</dados_nao_confiaveis>',
     });
   });
 
@@ -93,19 +97,37 @@ describe("FS-19: function calls run in a bounded loop for the tenant", () => {
 
     await postAssistantMessage(testApp, USER_A, { message: "Confirma o extrato." });
 
-    expect(inference.calls[2]?.messages.at(-1)).toMatchObject({ content: '{"error":"unknown-tool"}' });
+    expect(inference.calls[2]?.messages.at(-1)).toMatchObject({
+      content: '<dados_nao_confiaveis>\n{"error":"unknown-tool"}\n</dados_nao_confiaveis>',
+    });
     expect(await countRows(testApp, '"transaction"')).toBe(0);
   });
 
-  it("after the tool round limit, a model that keeps asking for tools fails as a Result", async () => {
-    const outcomes = Array.from({ length: MAX_TOOL_ROUNDS + 1 }, () => toolCallReply("readMonthSummary"));
+  it("after the tool round limit, a model that keeps asking for tools gets a clear reply, not a 502", async () => {
+    const outcomes = Array.from({ length: MAX_TOOL_ROUNDS + 1 }, () => toolCallReply("read_month_summary"));
     const inference = createFakeInference(outcomes);
     testApp = await createTestApp({ inference });
 
     const response = await postAssistantMessage(testApp, USER_A, { message: "Quanto gastei?" });
 
-    expect(response.status).toBe(502);
-    expect(await response.json()).toMatchObject({ error: "application-failure" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      reply: "Ainda não consigo consultar isso. Posso ajudar com resumo do mês, compromissos parcelados e documentos enviados.",
+    });
     expect(inference.prompts).toHaveLength(MAX_TOOL_ROUNDS + 1);
+  });
+
+  it("an unknown tool the model keeps asking for ends in the same clear reply", async () => {
+    const outcomes = Array.from({ length: MAX_TOOL_ROUNDS + 1 }, () => toolCallReply("list_appointments"));
+    const inference = createFakeInference(outcomes);
+    testApp = await createTestApp({ inference });
+
+    const response = await postAssistantMessage(testApp, USER_A, { message: "Quais compromissos vencem?" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ reply: expect.stringContaining("Ainda não consigo consultar isso.") });
+    expect(inference.calls.at(-1)?.messages.at(-1)).toMatchObject({
+      content: '<dados_nao_confiaveis>\n{"error":"unknown-tool"}\n</dados_nao_confiaveis>',
+    });
   });
 });

@@ -99,7 +99,7 @@ describe("FS-17: dual categorization with suggestion history", () => {
   async function importPadaria(): Promise<ImportedLine & { importId: string }> {
     const uploaded = await uploadStatement(testApp, USER_A, [
       "05/11/2026 PADARIA CENTRAL -42,50",
-      "Total da fatura -50,00",
+      "Total da fatura -42,50",
     ]);
     const { id } = (await uploaded.json()) as { id: string };
     const [body] = (await (await confirmBatch(testApp, USER_A, [id])).json()) as ImportBody[];

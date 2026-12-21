@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ChatMessage } from "@/domains/ai";
 import { createWorkerInference } from "@/infra/inference";
 import { createFakeInference, type FakeInference } from "@/app/tests/support/inference.support";
-import { createTestApp, USER_A, type TestApp } from "@/app/tests/support/test-app.support";
+import { createAccountFor, createTestApp, USER_A, type TestApp } from "@/app/tests/support/test-app.support";
 import { postAssistantMessage } from "@/app/tests/support/assistant.support";
 
 const APPLICATION_MESSAGE = "Não consegui processar sua mensagem. Entre em contato com a administração.";
@@ -130,5 +130,18 @@ describe("FS-33: inference error handling", () => {
     });
 
     expect(await adapter.generate(OI)).toEqual({ ok: true, value: { kind: "text", text: "pronto" } });
+  });
+
+  it("a statement the reader cannot parse says what to check, with its own error code", async () => {
+    testApp = await createTestApp({ inference: createFakeInference() });
+    const accountId = await createAccountFor(testApp, USER_A);
+
+    const response = await postAssistantMessage(testApp, USER_A, { lines: ["Saldo do dia sem lançamento"], accountId });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      error: "no-transactions",
+      message: "Não consegui ler este extrato. Confira se é o PDF original do banco, sem senha, e envie de novo.",
+    });
   });
 });

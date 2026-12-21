@@ -144,4 +144,12 @@ describe("write tools", () => {
     });
     expect(createCardExecute).toHaveBeenCalledTimes(1);
   });
+
+  it("refuses to register a tool whose input schema accepts extra fields", () => {
+    const registry = createToolRegistry();
+
+    expect(() =>
+      registry.register({ ...readMonth, name: "loose_month", inputSchema: z.object({ month: z.string() }) }),
+    ).toThrow("tool input must be strict: loose_month");
+  });
 });
