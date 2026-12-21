@@ -38,7 +38,7 @@ describe("FS-51: a failed PDF extraction keeps its reason and answers with the r
   });
 
   it("returns the failure reason in the batch 422 and in the list", async () => {
-    const uploaded = await uploadFile(testApp, USER_A, new TextEncoder().encode("not a pdf"), "application/pdf");
+    const uploaded = await uploadFile(testApp, USER_A, new TextEncoder().encode("%PDF-1.4 not a real pdf"), "application/pdf");
     const { id } = (await uploaded.json()) as { id: string };
 
     const batch = (await (await confirmBatch(testApp, USER_A, [id])).json()) as {

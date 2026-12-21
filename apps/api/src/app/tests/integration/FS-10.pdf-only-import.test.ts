@@ -66,8 +66,13 @@ describe("FS-10: transaction import via PDF statements", () => {
     expect(await countRows(testApp, "pdf_import_line")).toBe(0);
   });
 
-  it("a file typed as PDF whose bytes are not a PDF fails in the batch as unreadable", async () => {
-    const uploaded = await uploadFile(testApp, USER_A, new TextEncoder().encode("not a pdf"), "application/pdf");
+  it("a file with a PDF header but unreadable content fails in the batch as unreadable", async () => {
+    const uploaded = await uploadFile(
+      testApp,
+      USER_A,
+      new TextEncoder().encode("%PDF-1.4 not a real pdf"),
+      "application/pdf",
+    );
     const { id } = (await uploaded.json()) as { id: string };
 
     const batch = await confirmBatch(testApp, USER_A, [id]);

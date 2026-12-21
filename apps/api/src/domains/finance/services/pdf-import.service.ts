@@ -57,7 +57,8 @@ export type CreateImportError =
   | "card-account-mismatch"
   | "invalid-statement-cycle"
   | "duplicate-import"
-  | "storage-failed";
+  | "storage-failed"
+  | "invalid-pdf";
 export type ExtractStagedError = "import-not-found" | "invalid-status" | ExtractError;
 export interface BatchEntry {
   import: PdfImport;
@@ -144,7 +145,9 @@ export function createPdfImportService({
     try {
       await storage.delete(key);
     } catch (error) {
-      console.error(JSON.stringify({ message: "pdf import could not remove orphan object", reason: failureReason(error) }));
+      console.error(
+        JSON.stringify({ message: "pdf import could not remove orphan object", reason: failureReason(error) }),
+      );
     }
   }
 
@@ -195,6 +198,7 @@ export function createPdfImportService({
       const modality = classifyModality(upload.contentType);
       if (!modality.ok || modality.value !== "pdf") return { ok: false, error: "unsupported-modality" };
       if (upload.bytes.byteLength > MAX_PDF_UPLOAD_BYTES) return { ok: false, error: "file-too-large" };
+      if (!hasPdfSignature(upload.bytes)) return { ok: false, error: "invalid-pdf" };
       if (upload.accountId !== null && (await accountsFor(userId).findById(upload.accountId)) === null) {
         return { ok: false, error: "account-not-found" };
       }
@@ -655,3 +659,9 @@ class ConflictRejected extends Error {
 }
 
 export const MAX_PDF_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+const PDF_SIGNATURE = new TextEncoder().encode("%PDF-");
+
+function hasPdfSignature(bytes: Uint8Array): boolean {
+  return PDF_SIGNATURE.every((byte, index) => bytes[index] === byte);
+}

@@ -20,26 +20,32 @@ import {
 } from "@/domains/finance";
 import type { Container } from "@/app/container";
 import { createRequireAuth, type AuthEnv } from "@/app/middleware/auth.middleware";
+import { requireUserRateLimit } from "@/app/middleware/user-rate-limit.middleware";
 
 export function createImportsRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
-    .post("/", zValidator("form", uploadFormSchema), async (c) => {
-      const { file, account_id, card_id, statement_period } = c.req.valid("form");
-      const filename = originalFilenameSchema.safeParse(file.name);
-      if (!filename.success) return c.json({ error: "invalid-filename" }, 400);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const result = await container.pdfImports.create(c.get("userId"), {
-        contentType: file.type,
-        bytes,
-        accountId: account_id,
-        cardId: card_id ?? null,
-        statementPeriod: statement_period ?? null,
-        originalFilename: filename.data,
-      });
-      if (!result.ok) return c.json(createErrorBody(result.error), CREATE_ERROR_STATUS[result.error]);
-      return c.json(presentImport(result.value), 201);
-    })
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
+    .post(
+      "/",
+      requireUserRateLimit(container.importLimiter, "imports"),
+      zValidator("form", uploadFormSchema),
+      async (c) => {
+        const { file, account_id, card_id, statement_period } = c.req.valid("form");
+        const filename = originalFilenameSchema.safeParse(file.name);
+        if (!filename.success) return c.json({ error: "invalid-filename" }, 400);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const result = await container.pdfImports.create(c.get("userId"), {
+          contentType: file.type,
+          bytes,
+          accountId: account_id,
+          cardId: card_id ?? null,
+          statementPeriod: statement_period ?? null,
+          originalFilename: filename.data,
+        });
+        if (!result.ok) return c.json(createErrorBody(result.error), CREATE_ERROR_STATUS[result.error]);
+        return c.json(presentImport(result.value), 201);
+      },
+    )
     .get("/", async (c) => {
       const includeHidden = c.req.query("include_hidden") === "true";
       const records = await container.pdfImports.list(c.get("userId"), { includeHidden });
@@ -160,7 +166,8 @@ export function createImportsRoute(container: Container) {
 
 const IDEMPOTENCY_HEADER = "Idempotency-Key";
 
-const REMOVE_CONFIRMED_MESSAGE = "Importação confirmada não pode ser excluída. Oculte a importação para tirá-la da lista.";
+const REMOVE_CONFIRMED_MESSAGE =
+  "Importação confirmada não pode ser excluída. Oculte a importação para tirá-la da lista.";
 
 function idempotencyKeyOf(header: string | undefined): string | null | "invalid" {
   if (header === undefined) return null;
@@ -223,6 +230,7 @@ const CREATE_ERROR_STATUS: Record<CreateImportError, ContentfulStatusCode> = {
   "invalid-statement-cycle": 422,
   "duplicate-import": 409,
   "storage-failed": 503,
+  "invalid-pdf": 400,
 };
 
 const CREATE_ERROR_MESSAGES: Record<CreateImportError, string> = {
@@ -235,4 +243,5 @@ const CREATE_ERROR_MESSAGES: Record<CreateImportError, string> = {
   "invalid-statement-cycle": "O ciclo informado não é um ciclo válido deste cartão.",
   "duplicate-import": "Este PDF já foi importado.",
   "storage-failed": "Não foi possível guardar o arquivo. Tente de novo.",
+  "invalid-pdf": "O arquivo não é um PDF válido.",
 };
