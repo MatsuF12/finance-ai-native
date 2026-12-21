@@ -51,6 +51,28 @@ describe("HTTP hardening: CORS, headers, body limits, cron failures", () => {
     ).toContain("PATCH");
   });
 
+  it("allows DELETE from the exact web origin in the preflight", async () => {
+    const testApp = await createTestApp();
+
+    const response = await testApp.app.request("/imports/x", {
+      method: "OPTIONS",
+      headers: {
+        Origin: TEST_WEB_ORIGIN,
+        "Access-Control-Request-Method": "DELETE",
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(TEST_WEB_ORIGIN);
+    expect(
+      response.headers
+        .get("Access-Control-Allow-Methods")
+        ?.split(",")
+        .map((m) => m.trim()),
+    ).toContain("DELETE");
+  });
+
   it("grants no cross-origin access to any other origin", async () => {
     const testApp = await createTestApp();
 

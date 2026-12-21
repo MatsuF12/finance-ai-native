@@ -41,7 +41,7 @@ export function createApp(container: Container) {
       "*",
       cors({
         origin: container.webOrigin ? [container.webOrigin] : [],
-        allowMethods: ["GET", "POST", "PUT", "PATCH", "OPTIONS"],
+        allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allowHeaders: ["Authorization", "Content-Type", "Idempotency-Key", ...traceHeaders],
         exposeHeaders: traceHeaders,
         maxAge: 600,
