@@ -25,7 +25,7 @@ export function ResetPasswordForm() {
   if (done) {
     return (
       <section aria-labelledby="reset-title" className="flex flex-col gap-6">
-        <h1 id="reset-title" className="font-headline text-2xl font-bold tracking-tight md:text-3xl">
+        <h1 id="reset-title" className="page-title">
           Senha atualizada.
         </h1>
         <AuthNotice tone="success">Entre com a nova senha para continuar.</AuthNotice>
@@ -39,7 +39,7 @@ export function ResetPasswordForm() {
   return (
     <section aria-labelledby="reset-title" className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <h1 id="reset-title" className="font-headline text-2xl font-bold tracking-tight md:text-3xl">
+        <h1 id="reset-title" className="page-title">
           Crie uma nova senha
         </h1>
         <p className="text-sm text-muted">Escolha uma senha que você não use em outro site.</p>
@@ -53,9 +53,14 @@ export function ResetPasswordForm() {
           name="password"
           autoComplete="new-password"
           required
+          missingMessage="Informe a nova senha."
           value={password}
           onChange={(event) => setPassword(event.target.value)}
+          aria-describedby="reset-password-hint"
         />
+        <p id="reset-password-hint" className="-mt-2 text-sm text-muted">
+          Use pelo menos {PASSWORD_MIN_LENGTH} caracteres, com uma letra e um número, para salvar a nova senha.
+        </p>
         <ul aria-label="Requisitos da senha" className="flex flex-col gap-1 text-sm">
           {PASSWORD_RULES.map((rule) => (
             <li key={rule.key} className={cn(checks[rule.key] ? "text-success" : "text-muted")}>
@@ -69,6 +74,7 @@ export function ResetPasswordForm() {
           name="confirmation"
           autoComplete="new-password"
           required
+          missingMessage="Confirme a nova senha."
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
           aria-invalid={mismatch}

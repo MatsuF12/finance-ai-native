@@ -6,9 +6,10 @@ import { cn } from "@/shared/utils/cn.util";
 
 interface PasswordFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {
   label: string;
+  missingMessage?: string;
 }
 
-export function PasswordField({ label, className, ...props }: PasswordFieldProps) {
+export function PasswordField({ label, className, missingMessage, ...props }: PasswordFieldProps) {
   const fieldId = useId();
   const [visible, setVisible] = useState(false);
   return (
@@ -21,10 +22,16 @@ export function PasswordField({ label, className, ...props }: PasswordFieldProps
           id={fieldId}
           type={visible ? "text" : "password"}
           className={cn(
-            "w-full rounded-2xl border border-field-border bg-surface py-3 pl-4 pr-12 text-sm shadow-soft outline-none placeholder:text-muted",
+            "w-full rounded-2xl border border-field-border bg-surface py-3 pl-4 pr-12 text-sm shadow-soft placeholder:text-muted",
             "focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
             className,
           )}
+          onInvalid={(event) =>
+            event.currentTarget.setCustomValidity(
+              missingMessage !== undefined && event.currentTarget.validity.valueMissing ? missingMessage : "",
+            )
+          }
+          onInput={(event) => event.currentTarget.setCustomValidity("")}
           {...props}
         />
         <button

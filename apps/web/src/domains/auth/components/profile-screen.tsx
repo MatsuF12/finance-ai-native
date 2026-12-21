@@ -14,7 +14,7 @@ export function ProfileScreen({ profile }: ProfileScreenProps) {
         <Link href="/" className="self-start text-sm font-medium text-primary hover:underline">
           Voltar ao painel
         </Link>
-        <h1 id="profile-title" className="font-headline text-2xl font-bold tracking-tight md:text-3xl">
+        <h1 id="profile-title" className="page-title">
           Meu perfil
         </h1>
       </header>

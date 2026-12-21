@@ -47,7 +47,7 @@ export function LoginForm({ accessFailed, sessionExpired = false, next = "/" }: 
           </span>
         </div>
         <div className="flex flex-col gap-1">
-          <h1 id="login-title" className="font-headline text-[2rem] font-bold uppercase leading-9 tracking-[-0.75px]">
+          <h1 id="login-title" className="page-title uppercase">
             Entrar na sua conta
           </h1>
           <p className="text-sm text-muted">Acesse seu painel financeiro com proteção multiusuário.</p>
@@ -65,6 +65,7 @@ export function LoginForm({ accessFailed, sessionExpired = false, next = "/" }: 
             autoComplete="email"
             placeholder="voce@email.com"
             required
+            missingMessage="Informe o e-mail."
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
@@ -73,6 +74,7 @@ export function LoginForm({ accessFailed, sessionExpired = false, next = "/" }: 
             name="password"
             autoComplete="current-password"
             required
+            missingMessage="Informe a senha."
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />

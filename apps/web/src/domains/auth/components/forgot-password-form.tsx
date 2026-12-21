@@ -26,7 +26,7 @@ export function ForgotPasswordForm({ expired }: ForgotPasswordFormProps) {
         Voltar para entrar
       </Link>
       <header className="flex flex-col gap-2">
-        <h1 id="forgot-title" className="font-headline text-2xl font-bold tracking-tight md:text-3xl">
+        <h1 id="forgot-title" className="page-title">
           Esqueci minha senha
         </h1>
         <p className="text-sm text-muted">
@@ -50,6 +50,7 @@ export function ForgotPasswordForm({ expired }: ForgotPasswordFormProps) {
           autoComplete="email"
           placeholder="voce@email.com"
           required
+          missingMessage="Informe o e-mail."
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
