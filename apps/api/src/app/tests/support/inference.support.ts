@@ -27,6 +27,6 @@ export function createFakeInference(outcomes: Result<InferenceReply, InferenceFa
 }
 
 function promptOf(messages: ChatMessage[]): string {
-  const first = messages[0];
-  return first?.role === "user" ? first.content : "";
+  const user = messages.find((message) => message.role === "user");
+  return user?.role === "user" ? user.content : "";
 }

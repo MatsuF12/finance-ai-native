@@ -27,17 +27,21 @@ describe("FS-31: AI bound, two isolated contexts", () => {
 
     await postAssistantMessage(testApp, USER_A, { lines: BALANCED_LINES, accountId });
 
-    const [prompt] = testApp.inference.prompts;
-    expect(prompt).toContain("Resuma em português");
-    expect(prompt).not.toContain("Pergunta:");
+    const [call] = testApp.inference.calls;
+    expect(call?.messages[0]).toMatchObject({
+      role: "system",
+      content: expect.stringContaining("Resuma em português"),
+    });
+    expect(testApp.inference.prompts[0]).not.toContain("Pergunta do usuário:");
   });
 
   it("routes plain text to the questions context", async () => {
     await postAssistantMessage(testApp, USER_A, { message: "Quanto gastei?" });
 
     const [prompt] = testApp.inference.prompts;
-    expect(prompt).toContain("Pergunta: Quanto gastei?");
-    expect(prompt).not.toContain("Resuma em português");
+    expect(prompt).toContain("Pergunta do usuário:");
+    expect(prompt).toContain("<dados_nao_confiaveis>\nQuanto gastei?\n</dados_nao_confiaveis>");
+    expect(testApp.inference.calls[0]?.messages[0]).toMatchObject({ role: "system" });
   });
 
   it("the extraction context exposes extraction and persist tools only", () => {
