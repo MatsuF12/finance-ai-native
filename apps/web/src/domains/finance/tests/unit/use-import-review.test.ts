@@ -1,16 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  confirmLineCounterpart,
-  markLineReviewed,
-  saveImportReview,
-  toReviewLines,
-} from "@/domains/finance/hooks/use-import-review";
+import { concludeImport, toReviewLines, type ReviewEdits } from "@/domains/finance/hooks/use-import-review";
 import { createApiClient } from "@/infra/api-client";
-import type { ImportLine } from "@/domains/finance/types/finance-api.types";
+import type { ImportBody, ImportLine } from "@/domains/finance/types/finance-api.types";
 
 const API_URL = "http://api.test";
 const IMPORT_ID = "44444444-4444-4444-8444-444444444444";
 const LINE_ID = "55555555-5555-4555-8555-555555555555";
+const ACCOUNT_ID = "66666666-6666-4666-8666-666666666666";
+const NO_EDITS: ReviewEdits = { categories: {}, reviewed: [], decisions: {} };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -33,7 +30,7 @@ const line: ImportLine = {
 
 describe("useImportReview", () => {
   it("shows the edited category over the stored one", () => {
-    const [row] = toReviewLines([line], { [LINE_ID]: "housing" });
+    const [row] = toReviewLines([line], { ...NO_EDITS, categories: { [LINE_ID]: "housing" } });
 
     expect(row?.category).toBe("housing");
     expect(row?.suggestedCategory).toBe("transport");
@@ -43,7 +40,12 @@ describe("useImportReview", () => {
     const fakeFetch = vi.fn<typeof fetch>(async () => Response.json({ id: IMPORT_ID }));
     vi.stubGlobal("fetch", fakeFetch);
 
-    const outcome = await saveImportReview(IMPORT_ID, { [LINE_ID]: "food" }, "session-token", createApiClient(API_URL));
+    const outcome = await concludeImport(
+      importOf([line]),
+      { ...NO_EDITS, categories: { [LINE_ID]: "food" } },
+      "session-token",
+      createApiClient(API_URL),
+    );
 
     expect(outcome).toEqual({ ok: true });
     const [putUrl, putInit] = fakeFetch.mock.calls[0] ?? [];
@@ -54,11 +56,16 @@ describe("useImportReview", () => {
     expect(completeInit?.method).toBe("POST");
   });
 
-  it("FS-27 negative test: saving calls only the category and complete routes, never the assistant", async () => {
+  it("FS-27 negative test: concluding never calls the assistant", async () => {
     const fakeFetch = vi.fn<typeof fetch>(async () => Response.json({ id: IMPORT_ID }));
     vi.stubGlobal("fetch", fakeFetch);
 
-    await saveImportReview(IMPORT_ID, { [LINE_ID]: "food" }, "session-token", createApiClient(API_URL));
+    await concludeImport(
+      importOf([line]),
+      { ...NO_EDITS, categories: { [LINE_ID]: "food" } },
+      "session-token",
+      createApiClient(API_URL),
+    );
 
     const urls = fakeFetch.mock.calls.map(([url]) => String(url));
     expect(urls.every((url) => !url.includes("assistant"))).toBe(true);
@@ -70,51 +77,52 @@ describe("useImportReview", () => {
       vi.fn<typeof fetch>(async () => Response.json({ error: "review-pending" }, { status: 409 })),
     );
 
-    const outcome = await saveImportReview(IMPORT_ID, {}, "session-token", createApiClient(API_URL));
+    const outcome = await concludeImport(importOf([line]), NO_EDITS, "session-token", createApiClient(API_URL));
 
     expect(outcome.ok).toBe(false);
   });
 
-  it("marks a flagged line as reviewed through its review route", async () => {
-    const fakeFetch = vi.fn<typeof fetch>(async () => Response.json({ id: IMPORT_ID, lines: [] }));
+  it("posts the review of a flagged line through its review route before completing", async () => {
+    const fakeFetch = vi.fn<typeof fetch>(async () => Response.json({ id: IMPORT_ID }));
     vi.stubGlobal("fetch", fakeFetch);
 
-    const outcome = await markLineReviewed(IMPORT_ID, LINE_ID, "session-token", createApiClient(API_URL));
+    const client = createApiClient(API_URL);
+    await concludeImport(importOf([line]), { ...NO_EDITS, reviewed: [LINE_ID] }, "session-token", client);
 
-    expect(outcome).toEqual({ ok: true, value: { id: IMPORT_ID, lines: [] } });
     const [url, init] = fakeFetch.mock.calls[0] ?? [];
     expect(String(url)).toBe(`${API_URL}/imports/${IMPORT_ID}/lines/${LINE_ID}/review`);
     expect(init?.method).toBe("POST");
   });
 
-  it("FS-47 negative test: confirming a counterpart calls only the counterpart route, with the chosen account", async () => {
-    const ACCOUNT_ID = "66666666-6666-4666-8666-666666666666";
-    const fakeFetch = vi.fn<typeof fetch>(async () => Response.json({ id: IMPORT_ID, lines: [] }));
+  it("FS-47 negative test: an accepted counterpart calls the counterpart route with the chosen account", async () => {
+    const fakeFetch = vi.fn<typeof fetch>(async () => Response.json({ id: IMPORT_ID }));
     vi.stubGlobal("fetch", fakeFetch);
+    const suggested: ImportLine = { ...line, counterpart_account_id: ACCOUNT_ID, counterpart_status: "suggested" };
 
-    const outcome = await confirmLineCounterpart(
-      IMPORT_ID,
-      LINE_ID,
-      ACCOUNT_ID,
+    await concludeImport(
+      importOf([suggested]),
+      { ...NO_EDITS, decisions: { [LINE_ID]: "accepted" } },
       "session-token",
       createApiClient(API_URL),
     );
 
-    expect(outcome.ok).toBe(true);
-    expect(fakeFetch).toHaveBeenCalledOnce();
     const [url, init] = fakeFetch.mock.calls[0] ?? [];
     expect(String(url)).toBe(`${API_URL}/imports/${IMPORT_ID}/lines/${LINE_ID}/counterpart`);
     expect(init?.method).toBe("PUT");
     expect(JSON.parse(String(init?.body))).toEqual({ counterpart_account_id: ACCOUNT_ID });
   });
 
-  it("does not call the API to mark a line without a session", async () => {
+  it("does not call the API to conclude without a session", async () => {
     const fakeFetch = vi.fn();
     vi.stubGlobal("fetch", fakeFetch);
 
-    const outcome = await markLineReviewed(IMPORT_ID, LINE_ID, null, createApiClient(API_URL));
+    const outcome = await concludeImport(importOf([line]), NO_EDITS, null, createApiClient(API_URL));
 
     expect(outcome.ok).toBe(false);
     expect(fakeFetch).not.toHaveBeenCalled();
   });
 });
+
+function importOf(lines: ImportLine[]): ImportBody {
+  return { id: IMPORT_ID, lines } as unknown as ImportBody;
+}

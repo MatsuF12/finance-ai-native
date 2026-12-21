@@ -1,45 +1,117 @@
+import { useState } from "react";
 import { createApiClient } from "@/infra/api-client";
 import { API_URL } from "@/shared/config/app.config";
-import type { ImportBatchItem, ImportBody } from "@/domains/finance/types/finance-api.types";
+import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/utils/cn.util";
+import type { QueuedImport } from "@/domains/finance/hooks/use-import-session";
 
-export type BatchOutcome = { ok: true; imports: ImportBody[]; failedCount: number } | { ok: false; message: string };
+export interface BatchFailure {
+  importId: string;
+  message: string;
+}
+
+export type BatchOutcome = { ok: true } | { ok: false; message: string; failures: BatchFailure[] };
+
+interface BatchExtractionBody {
+  error: "extraction-failed";
+  results: { id: string; status: string; message: string | null }[];
+}
+
+const CONFIRM_FAILURE = "Não foi possível confirmar a importação.";
+const READ_FAILURE = "Não foi possível ler este arquivo.";
 
 interface ImportBatchBarProps {
-  importIds: string[];
+  queue: QueuedImport[];
   token: string | null;
   onConfirmed: (outcome: BatchOutcome) => void;
 }
 
-// One confirmation extracts and processes every uploaded file at once (FS-48). Nothing runs before it.
-export function ImportBatchBar({ importIds, token, onConfirmed }: ImportBatchBarProps) {
-  if (importIds.length === 0) return null;
+export function ImportBatchBar({ queue, token, onConfirmed }: ImportBatchBarProps) {
+  const [confirming, setConfirming] = useState(false);
+  const [failures, setFailures] = useState<BatchFailure[]>([]);
+  if (queue.length === 0) return null;
+  
+  async function handleConfirm() {
+    setConfirming(true);
+    const outcome = await confirmImportBatch(
+      queue.map((item) => item.importId),
+      token,
+    );
+    setConfirming(false);
+    setFailures(outcome.ok ? [] : outcome.failures);
+    onConfirmed(outcome);
+  }
+
   return (
-    <div role="status">
-      <p>{importIds.length} arquivo(s) aguardando confirmação. Nada é processado antes dela.</p>
-      <button type="button" onClick={() => void confirmImportBatch(importIds, token).then(onConfirmed)}>
-        Confirmar {importIds.length} arquivo(s)
-      </button>
-    </div>
+    <section
+      aria-label="Lote para processar"
+      className={cn(
+        "charcoal-surface sticky bottom-24 z-20 flex flex-col gap-4 rounded-tile p-5 text-on-charcoal shadow-lift",
+        "md:bottom-4",
+      )}
+    >
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-semibold">{queue.length} arquivo(s) prontos para processar</h2>
+        <p className="text-sm text-on-charcoal-muted">Nada será salvo antes da sua revisão.</p>
+      </div>
+      <ul className="flex flex-col gap-2 text-sm">
+        {queue.map((item) => (
+          <li key={item.importId} className="flex min-w-0 justify-between gap-3">
+            <span className="truncate">{item.fileName}</span>
+            <span className="shrink-0 text-on-charcoal-muted">{item.accountName}</span>
+          </li>
+        ))}
+      </ul>
+      <Button type="button" disabled={confirming} onClick={() => void handleConfirm()} className="self-start">
+        Confirmar e processar lote
+      </Button>
+      {failures.length === 0 ? null : (
+        <ul role="alert" className="flex flex-col gap-2 text-sm">
+          {failures.map((failure) => (
+            <li key={failure.importId}>
+              <span className="font-medium">{fileNameOf(queue, failure.importId)}</span>: {failure.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
-// Without a session the API is not called at all, the same rule as the other reads.
 export async function confirmImportBatch(
   importIds: string[],
   token: string | null,
   client = createApiClient(API_URL),
 ): Promise<BatchOutcome> {
-  if (token === null) return { ok: false, message: "Entre para confirmar a importação." };
+  if (token === null) return failedOutcome("Entre para confirmar a importação.");
   try {
     const response = await client.imports.batch.confirm.$post(
       { json: { import_ids: importIds } },
       { headers: { Authorization: `Bearer ${token}` } },
     );
-    if (!response.ok) return { ok: false, message: "Não foi possível confirmar a importação." };
-    const body = (await response.json()) as ImportBatchItem[];
-    const readable = body.filter((item) => item.extraction_error === null);
-    return { ok: true, imports: readable, failedCount: body.length - readable.length };
+    if (response.status === 422) return extractionFailure((await response.json()) as BatchExtractionBody);
+    if (!response.ok) return failedOutcome(CONFIRM_FAILURE);
+    return { ok: true };
   } catch {
-    return { ok: false, message: "Não foi possível confirmar a importação." };
+    return failedOutcome(CONFIRM_FAILURE);
   }
+}
+
+function extractionFailure(body: BatchExtractionBody): BatchOutcome {
+  const failures = body.results
+    .filter((result) => result.status === "failed")
+    .map((result) => ({ importId: result.id, message: result.message ?? READ_FAILURE }));
+  return {
+    ok: false,
+    message: `${failures.length} arquivo(s) não puderam ser processados.`,
+    failures,
+  };
+}
+
+function failedOutcome(message: string): BatchOutcome {
+  return { ok: false, message, failures: [] };
+}
+
+function fileNameOf(queue: QueuedImport[], importId: string): string {
+  return queue.find((item) => item.importId === importId)?.fileName ?? "Arquivo";
 }

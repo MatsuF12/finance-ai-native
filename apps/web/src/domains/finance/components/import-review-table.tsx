@@ -1,114 +1,99 @@
-import { categoryLabel } from "@/domains/finance/utils/category-label.util";
-import { formatBrl, formatDayMonth } from "@/domains/finance/utils/format.util";
+import { ImportReviewLine, LINE_GRID } from "@/domains/finance/components/import-review-line";
+import type { CategoryName } from "@/domains/finance/utils/category-label.util";
+import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/utils/cn.util";
 
-type ReviewCategory = Parameters<typeof categoryLabel>[0];
+export type CounterpartStatus = "suggested" | "confirmed" | "rejected" | "none";
 
 export interface ReviewLine {
   id: string;
   purchaseDate: string;
   description: string;
   amount: string;
-  // Flagged lines come from the audit (the lines do not add up to the statement total) and block completion until reviewed.
   flagged: boolean;
   reviewed: boolean;
-  suggestedCategory: ReviewCategory | null;
-  category: ReviewCategory | null;
-  // The other account the line names. It is a suggestion until the user confirms it (decision 2026-12-14 15:05).
+  suggestedCategory: CategoryName | null;
+  category: CategoryName | null;
   counterpartName: string | null;
-  counterpartStatus: "suggested" | "confirmed" | "none";
+  counterpartStatus: CounterpartStatus;
 }
 
 interface ImportReviewTableProps {
   lines: ReviewLine[];
-  onCategoryChange: (lineId: string, category: ReviewCategory) => void;
+  pendingCount: number;
+  concluding: boolean;
+  onCategoryChange: (lineId: string, category: CategoryName) => void;
   onReview: (lineId: string) => void;
-  onConfirmCounterpart: (lineId: string) => void;
-  onSave: () => void;
+  onAcceptCounterpart: (lineId: string) => void;
+  onRejectCounterpart: (lineId: string) => void;
+  onConclude: () => void;
 }
 
-const CATEGORIES: ReviewCategory[] = ["food", "transport", "housing"];
-
-// Parent owns the state. This table only shows lines and reports edits, so saving makes no inference call (FS-27).
 export function ImportReviewTable({
   lines,
+  pendingCount,
+  concluding,
   onCategoryChange,
   onReview,
-  onConfirmCounterpart,
-  onSave,
+  onAcceptCounterpart,
+  onRejectCounterpart,
+  onConclude,
 }: ImportReviewTableProps) {
   return (
-    <section aria-labelledby="import-review-title">
-      <h2 id="import-review-title">Revisar lançamentos</h2>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Data</th>
-            <th scope="col">Descrição</th>
-            <th scope="col">Valor</th>
-            <th scope="col">Categoria</th>
-            <th scope="col">Auditoria</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line) => (
-            <tr key={line.id}>
-              <td>{formatDayMonth(line.purchaseDate)}</td>
-              <td>
-                {line.description}
-                {counterpartAction(line, onConfirmCounterpart)}
-              </td>
-              <td>{formatBrl(line.amount)}</td>
-              <td>
-                <select
-                  aria-label={`Categoria de ${line.description}`}
-                  value={line.category ?? line.suggestedCategory ?? ""}
-                  onChange={(event) => onCategoryChange(line.id, event.target.value as ReviewCategory)}
-                >
-                  {CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      {categoryLabel(category)}
-                    </option>
-                  ))}
-                </select>
-                {line.suggestedCategory === null ? null : (
-                  <small>Sugestão: {categoryLabel(line.suggestedCategory)}</small>
-                )}
-              </td>
-              <td>
-                <AuditCell line={line} onReview={onReview} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <button type="button" onClick={onSave}>
-        Salvar lançamentos
-      </button>
+    <section aria-labelledby="import-review-title" className="flex flex-col gap-4">
+      <h2 id="import-review-title" className="text-lg font-semibold">
+        Lançamentos extraídos
+      </h2>
+      <ul aria-label="Lançamentos extraídos" className="flex flex-col gap-3">
+        <li aria-hidden="true" className={cn("hidden gap-3 px-4 text-xs font-medium text-muted", LINE_GRID)}>
+          <span>Data</span>
+          <span>Descrição / Estabelecimento</span>
+          <span>Valor</span>
+          <span>Categoria sugerida</span>
+          <span>Status</span>
+          <span>Ações</span>
+        </li>
+        {lines.map((line) => (
+          <ImportReviewLine
+            key={line.id}
+            line={line}
+            onCategoryChange={(category) => onCategoryChange(line.id, category)}
+            onReview={() => onReview(line.id)}
+            onAcceptCounterpart={() => onAcceptCounterpart(line.id)}
+            onRejectCounterpart={() => onRejectCounterpart(line.id)}
+          />
+        ))}
+      </ul>
+      <ConcludeBar pendingCount={pendingCount} concluding={concluding} onConclude={onConclude} />
     </section>
   );
 }
 
-function counterpartAction(line: ReviewLine, onConfirm: (lineId: string) => void) {
-  const name = line.counterpartName ?? "outra conta";
-  if (line.counterpartStatus === "confirmed") return <small>Transferência para {name}</small>;
-  if (line.counterpartStatus === "none") return null;
+function ConcludeBar({
+  pendingCount,
+  concluding,
+  onConclude,
+}: {
+  pendingCount: number;
+  concluding: boolean;
+  onConclude: () => void;
+}) {
+  const blocked = pendingCount > 0;
   return (
-    <button
-      type="button"
-      aria-label={`Confirmar transferência para ${name}: ${line.description}`}
-      onClick={() => onConfirm(line.id)}
+    <div
+      className={cn(
+        "flex flex-col gap-3 rounded-tile bg-surface-raised p-4 shadow-soft",
+        "md:flex-row md:items-center md:justify-between",
+      )}
     >
-      Confirmar transferência para {name}
-    </button>
-  );
-}
-
-function AuditCell({ line, onReview }: { line: ReviewLine; onReview: (lineId: string) => void }) {
-  if (!line.flagged) return null;
-  if (line.reviewed) return <small>Sinalizada, revisada</small>;
-  return (
-    <button type="button" aria-label={`Marcar como revisada: ${line.description}`} onClick={() => onReview(line.id)}>
-      Marcar como revisada
-    </button>
+      <p className="text-sm text-muted">
+        {blocked
+          ? `Revise ${pendingCount} ${pendingCount === 1 ? "linha marcada" : "linhas marcadas"} para concluir.`
+          : "Nenhuma linha pendente de conferência."}
+      </p>
+      <Button type="button" disabled={blocked || concluding} onClick={onConclude} className="self-start md:self-auto">
+        {concluding ? "Concluindo…" : "Concluir importação"}
+      </Button>
+    </div>
   );
 }

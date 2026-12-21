@@ -1,101 +1,132 @@
 import { useState } from "react";
 import { createApiClient } from "@/infra/api-client";
 import { API_URL } from "@/shared/config/app.config";
-import type { ReviewLine } from "@/domains/finance/components/import-review-table";
-import type { categoryLabel } from "@/domains/finance/utils/category-label.util";
+import type { CounterpartStatus, ReviewLine } from "@/domains/finance/components/import-review-table";
+import type { CategoryName } from "@/domains/finance/utils/category-label.util";
 import type { ImportBody, ImportLine } from "@/domains/finance/types/finance-api.types";
 
-type ReviewCategory = Parameters<typeof categoryLabel>[0];
-type CategoryEdits = Record<string, ReviewCategory>;
-
 export type ReviewOutcome = { ok: true } | { ok: false; message: string };
-export type LineOutcome = { ok: true; value: ImportBody } | { ok: false; message: string };
 
-const REVIEW_FAILURE = "Não foi possível salvar os lançamentos. Revise as linhas sinalizadas e tente de novo.";
+type CounterpartDecision = "accepted" | "rejected";
 
-// The review screen keeps its edits here. Nothing is written until save (FS-17, FS-27).
-export function useImportReview(initial: ImportBody, token: string | null, onSaved: (importId: string) => void) {
-  const [item, setItem] = useState(initial);
-  const [edits, setEdits] = useState<CategoryEdits>({});
+export interface ReviewEdits {
+  categories: Record<string, CategoryName>;
+  reviewed: string[];
+  decisions: Record<string, CounterpartDecision>;
+}
+
+const EMPTY_EDITS: ReviewEdits = { categories: {}, reviewed: [], decisions: {} };
+const REVIEW_FAILURE = "Não foi possível concluir a importação. Revise as linhas sinalizadas e tente de novo.";
+
+export function useImportReview(
+  item: ImportBody,
+  token: string | null,
+  onSaved: (importId: string) => void,
+  onFailed: () => void,
+) {
+  const [edits, setEdits] = useState<ReviewEdits>(EMPTY_EDITS);
   const [message, setMessage] = useState<string | null>(null);
+  const [concluding, setConcluding] = useState(false);
 
-  function changeCategory(lineId: string, category: ReviewCategory) {
-    setEdits((current) => ({ ...current, [lineId]: category }));
+  const lines = toReviewLines(item.lines, edits);
+  const pendingCount = lines.filter((line) => line.flagged && !line.reviewed).length;
+
+  function changeCategory(lineId: string, category: CategoryName) {
+    setEdits((current) => ({ ...current, categories: { ...current.categories, [lineId]: category } }));
   }
 
-  async function markReviewed(lineId: string) {
-    const outcome = await markLineReviewed(item.id, lineId, token);
-    if (!outcome.ok) {
-      setMessage(outcome.message);
-      return;
-    }
-    setItem(outcome.value);
+  function markReviewed(lineId: string) {
+    setEdits((current) => ({ ...current, reviewed: [...current.reviewed, lineId] }));
   }
 
-  async function confirmCounterpart(lineId: string) {
-    const counterpartAccountId = item.lines.find((line) => line.id === lineId)?.counterpart_account_id ?? null;
-    if (counterpartAccountId === null) return;
-    const outcome = await confirmLineCounterpart(item.id, lineId, counterpartAccountId, token);
-    if (!outcome.ok) {
-      setMessage(outcome.message);
-      return;
-    }
-    setItem(outcome.value);
+  function acceptCounterpart(lineId: string) {
+    setDecision(lineId, "accepted");
   }
 
-  async function save() {
-    const outcome = await saveImportReview(item.id, edits, token);
+  function rejectCounterpart(lineId: string) {
+    setDecision(lineId, "rejected");
+  }
+
+  function setDecision(lineId: string, decision: CounterpartDecision) {
+    setEdits((current) => ({ ...current, decisions: { ...current.decisions, [lineId]: decision } }));
+  }
+
+  async function conclude() {
+    if (pendingCount > 0 || concluding) return;
+    setConcluding(true);
+    const outcome = await concludeImport(item, edits, token);
+    setConcluding(false);
     if (!outcome.ok) {
       setMessage(outcome.message);
+      onFailed();
       return;
     }
     onSaved(item.id);
   }
 
   return {
-    lines: toReviewLines(item.lines, edits),
+    lines,
     message,
+    pendingCount,
+    concluding,
     changeCategory,
     markReviewed,
-    confirmCounterpart,
-    save,
+    acceptCounterpart,
+    rejectCounterpart,
+    conclude,
   };
 }
 
-export function toReviewLines(lines: ImportLine[], edits: CategoryEdits): ReviewLine[] {
+export function toReviewLines(lines: ImportLine[], edits: ReviewEdits): ReviewLine[] {
   return lines.map((line) => ({
     id: line.id,
     purchaseDate: line.purchase_date,
     description: line.description,
     amount: line.amount,
     flagged: line.flagged,
-    reviewed: line.reviewed,
+    reviewed: line.reviewed || edits.reviewed.includes(line.id),
     suggestedCategory: line.suggested_category,
-    category: edits[line.id] ?? line.category,
+    category: edits.categories[line.id] ?? line.category,
     counterpartName: line.counterpart_name,
-    counterpartStatus: line.counterpart_status,
+    counterpartStatus: counterpartStatusOf(line, edits.decisions[line.id]),
   }));
 }
 
-// Saving posts the category edits, then completes the import. This is the only write to transactions (FS-27).
-// The review screen never calls the assistant or the inference route.
-export async function saveImportReview(
-  importId: string,
-  edits: CategoryEdits,
+export async function concludeImport(
+  item: ImportBody,
+  edits: ReviewEdits,
   token: string | null,
   client = createApiClient(API_URL),
 ): Promise<ReviewOutcome> {
-  if (token === null) return { ok: false, message: "Entre para salvar os lançamentos." };
+  if (token === null) return { ok: false, message: "Entre para concluir a importação." };
   const headers = { Authorization: `Bearer ${token}` };
   try {
-    for (const [lineId, category] of Object.entries(edits)) {
-      const response = await client.imports[":id"].lines[":lineId"].category.$put(
-        { param: { id: importId, lineId }, json: { category } },
+    for (const lineId of reviewsToPost(item.lines, edits)) {
+      const response = await client.imports[":id"].lines[":lineId"].review.$post(
+        { param: { id: item.id, lineId } },
         { headers },
       );
       if (!response.ok) return { ok: false, message: REVIEW_FAILURE };
     }
-    const completed = await client.imports[":id"].complete.$post({ param: { id: importId } }, { headers });
+    for (const counterpart of counterpartsToConfirm(item.lines, edits)) {
+      const response = await client.imports[":id"].lines[":lineId"].counterpart.$put(
+        {
+          param: { id: item.id, lineId: counterpart.lineId },
+          json: { counterpart_account_id: counterpart.accountId },
+        },
+        { headers },
+      );
+      if (!response.ok) return { ok: false, message: REVIEW_FAILURE };
+    }
+    for (const [lineId, category] of Object.entries(edits.categories)) {
+      const response = await client.imports[":id"].lines[":lineId"].category.$put(
+        { param: { id: item.id, lineId }, json: { category } },
+        { headers },
+      );
+      if (!response.ok) return { ok: false, message: REVIEW_FAILURE };
+    }
+    const idempotent = { ...headers, "Idempotency-Key": crypto.randomUUID() };
+    const completed = await client.imports[":id"].complete.$post({ param: { id: item.id } }, { headers: idempotent });
     if (!completed.ok) return { ok: false, message: REVIEW_FAILURE };
     return { ok: true };
   } catch {
@@ -103,43 +134,23 @@ export async function saveImportReview(
   }
 }
 
-// Confirming the counterpart stores the choice only. The transfer leg is posted when the import is saved (FS-27).
-export async function confirmLineCounterpart(
-  importId: string,
-  lineId: string,
-  counterpartAccountId: string,
-  token: string | null,
-  client = createApiClient(API_URL),
-): Promise<LineOutcome> {
-  if (token === null) return { ok: false, message: "Entre para confirmar a transferência." };
-  try {
-    const response = await client.imports[":id"].lines[":lineId"].counterpart.$put(
-      { param: { id: importId, lineId }, json: { counterpart_account_id: counterpartAccountId } },
-      { headers: { Authorization: `Bearer ${token}` } },
-    );
-    if (!response.ok) return { ok: false, message: "Não foi possível confirmar a transferência." };
-    return { ok: true, value: (await response.json()) as ImportBody };
-  } catch {
-    return { ok: false, message: "Não foi possível confirmar a transferência." };
-  }
+function counterpartStatusOf(line: ImportLine, decision: CounterpartDecision | undefined): CounterpartStatus {
+  if (line.counterpart_status === "confirmed" || decision === "accepted") return "confirmed";
+  if (decision === "rejected") return "rejected";
+  return line.counterpart_status;
 }
 
-// Marking a flagged line as reviewed lets the import complete. It writes no transaction.
-export async function markLineReviewed(
-  importId: string,
-  lineId: string,
-  token: string | null,
-  client = createApiClient(API_URL),
-): Promise<LineOutcome> {
-  if (token === null) return { ok: false, message: "Entre para revisar a linha." };
-  try {
-    const response = await client.imports[":id"].lines[":lineId"].review.$post(
-      { param: { id: importId, lineId } },
-      { headers: { Authorization: `Bearer ${token}` } },
-    );
-    if (!response.ok) return { ok: false, message: "Não foi possível marcar a linha como revisada." };
-    return { ok: true, value: (await response.json()) as ImportBody };
-  } catch {
-    return { ok: false, message: "Não foi possível marcar a linha como revisada." };
-  }
+function reviewsToPost(lines: ImportLine[], edits: ReviewEdits): string[] {
+  return lines
+    .filter((line) => line.flagged && !line.reviewed && edits.reviewed.includes(line.id))
+    .map((line) => line.id);
+}
+
+function counterpartsToConfirm(lines: ImportLine[], edits: ReviewEdits): { lineId: string; accountId: string }[] {
+  return lines.flatMap((line) => {
+    const accountId = line.counterpart_account_id;
+    const accepted = edits.decisions[line.id] === "accepted";
+    if (!accepted || accountId === null || line.counterpart_status === "confirmed") return [];
+    return [{ lineId: line.id, accountId }];
+  });
 }

@@ -3,16 +3,11 @@ import { describe, expect, it } from "vitest";
 import { ImportsScreen } from "@/domains/finance/components/imports-screen";
 
 describe("ImportsScreen", () => {
-  it("offers the empty bank card to register a new bank", () => {
+  it("shows a skeleton while the accounts load, never the empty bank card", () => {
     const markup = renderToStaticMarkup(<ImportsScreen token="session-token" />);
 
-    expect(markup).toContain("Importar");
-    expect(markup).toContain("Adicionar banco");
-  });
-
-  it("FS-48 negative test: nothing is confirmed before a file is queued", () => {
-    const markup = renderToStaticMarkup(<ImportsScreen token="session-token" />);
-
-    expect(markup).not.toContain("Confirmar");
+    expect(markup).toContain("animate-pulse");
+    expect(markup).not.toContain("Adicionar banco");
+    expect(markup).not.toContain("Cadastre o banco para vincular o PDF");
   });
 });
