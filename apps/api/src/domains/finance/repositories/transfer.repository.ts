@@ -67,7 +67,7 @@ const LIST_OPEN_LEGS_SQL = `SELECT tr.id AS transfer_id,
     to_char(tx.purchase_date, 'YYYY-MM-DD') AS purchase_date,
     tx.amount
   FROM transfer tr
-  JOIN "transaction" tx ON tx.id = COALESCE(tr.outflow_transaction_id, tr.inflow_transaction_id)
+  JOIN "transaction" tx ON tx.id = COALESCE(tr.outflow_transaction_id, tr.inflow_transaction_id) AND tx.user_id = tr.user_id
   WHERE tr.user_id = $1 AND tr.status = 'pending' AND tr.classification_origin = 'pending'
   ORDER BY tx.purchase_date, tr.id`;
 const LOCK_PENDING_PAIR_SQL = `SELECT id FROM transfer
