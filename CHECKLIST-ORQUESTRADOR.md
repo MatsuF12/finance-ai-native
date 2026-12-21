@@ -199,7 +199,7 @@ Parados pela queda, sem retomada por enquanto (aguardam slot, máximo 2 simultâ
 - [ ] COMMIT-01: commit e push das mudanças novas
   - Passos: somente mediante pedido explícito do usuário.
   - Aceite: commit e push feitos sob pedido.
-  - Status: aguarda pedido do usuário.
+  - Status: feito 2026-12-21 14:4x sob pedido explícito do usuário. Cinco commits novos enviados para origin/master (45bfdff, 88f78b0, bf893b6, 82dad35, 6719450), junto com os 14 que já estavam pendentes. Fora: apps/web/next-env.d.ts (gerado). Os commits incluem trabalho ainda não validado de ponta a ponta (PDF, streaming, CONV-03): não marcar esses itens como concluídos com base no commit.
 
 - [ ] VAL-01: validação final ponta a ponta (chat, RAG, criação de cartão com confirmação, correções)
   - Passos: executar após P0; revisar; validar; testar E2E completo.
