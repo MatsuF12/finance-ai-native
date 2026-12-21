@@ -1,5 +1,5 @@
 import { useReducer } from "react";
-import type { BatchOutcome } from "@/domains/finance/components/import-batch-bar";
+import type { BatchOutcome, DiscardBatchOutcome } from "@/domains/finance/components/import-batch-bar";
 import type { UploadOutcome } from "@/domains/finance/components/account-drop-card";
 
 export interface QueuedImport {
@@ -14,7 +14,9 @@ export interface ImportSession {
 }
 
 export type ImportSessionEvent =
-  { type: "uploaded"; outcome: UploadOutcome } | { type: "confirmed"; outcome: BatchOutcome };
+  | { type: "uploaded"; outcome: UploadOutcome }
+  | { type: "confirmed"; outcome: BatchOutcome }
+  | { type: "discarded"; outcome: DiscardBatchOutcome };
 
 const EMPTY_SESSION: ImportSession = { queue: [], message: null };
 
@@ -35,6 +37,11 @@ export function importSessionReducer(state: ImportSession, event: ImportSessionE
     case "confirmed":
       if (!event.outcome.ok) return { ...state, message: event.outcome.message };
       return { ...state, queue: [], message: null };
+    case "discarded":
+      return {
+        ...state,
+        queue: state.queue.filter((item) => !event.outcome.discardedIds.includes(item.importId)),
+      };
   }
 }
 

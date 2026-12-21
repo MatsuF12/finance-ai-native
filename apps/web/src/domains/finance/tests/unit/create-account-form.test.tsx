@@ -10,4 +10,14 @@ describe("CreateAccountForm", () => {
     expect(markup).toContain("Carregando bancos...");
     expect(markup).not.toContain("Nome do banco");
   });
+
+  it("shows the cancel button only when the caller passes onCancel", () => {
+    const withoutCancel = renderToStaticMarkup(<CreateAccountForm token="session-token" onCreated={() => undefined} />);
+    const withCancel = renderToStaticMarkup(
+      <CreateAccountForm token="session-token" onCreated={() => undefined} onCancel={() => undefined} />,
+    );
+
+    expect(withoutCancel).not.toContain("Cancelar");
+    expect(withCancel).toContain("Cancelar");
+  });
 });

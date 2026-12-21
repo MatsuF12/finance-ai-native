@@ -112,7 +112,9 @@ describe("ImportBatchBar", () => {
 
       const queue = [{ importId: "imp-1", fileName: "fatura.pdf", accountName: "Itaú Black" }];
       resetHookState();
-      const bar = runHook(() => ImportBatchBar({ queue, token: "token-a", onConfirmed: vi.fn() }));
+      const bar = runHook(() =>
+        ImportBatchBar({ queue, token: "token-a", onConfirmed: vi.fn(), onDiscarded: vi.fn() }),
+      );
       findElement<Handlers>(bar, "button")?.props.onClick?.();
 
       await vi.waitFor(() => expect(fakeFetch).toHaveBeenCalledTimes(2));
@@ -123,8 +125,20 @@ describe("ImportBatchBar", () => {
   });
 
   it("renders nothing when no file is queued", () => {
-    const markup = renderToStaticMarkup(<ImportBatchBar queue={[]} token={null} onConfirmed={() => undefined} />);
+    const markup = renderToStaticMarkup(
+      <ImportBatchBar queue={[]} token={null} onConfirmed={() => undefined} onDiscarded={() => undefined} />,
+    );
 
     expect(markup).toBe("");
+  });
+
+  it("offers a cancel action next to the confirm action", () => {
+    const queue = [{ importId: "imp-1", fileName: "fatura.pdf", accountName: "Itaú Black" }];
+    const markup = renderToStaticMarkup(
+      <ImportBatchBar queue={queue} token="token-a" onConfirmed={() => undefined} onDiscarded={() => undefined} />,
+    );
+
+    expect(markup).toContain("Confirmar e processar lote");
+    expect(markup).toContain('aria-label="Cancelar lote de importação"');
   });
 });

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { TransactionFilters } from "@/domains/finance/components/transaction-filters";
 import { TransactionForm } from "@/domains/finance/components/transaction-form";
+import { TransactionsSkeleton } from "@/domains/finance/components/page-skeletons";
 import { TransactionList } from "@/domains/finance/components/transaction-list";
 import { RemoteView } from "@/domains/finance/components/remote-view";
 import { useAccounts } from "@/domains/finance/hooks/use-accounts";
@@ -54,7 +55,7 @@ export function TransactionsScreen({ competenceMonth, openForm, token }: Transac
         </div>
       </header>
       <TransactionFilters filter={filter} onChange={setFilter} accounts={accounts} cards={cards} />
-      <RemoteView state={transactions.state} skeletonClassName="h-48">
+      <RemoteView state={transactions.state} skeleton={<TransactionsSkeleton />}>
         {(body) => (
           <TransactionList
             transactions={filterTransactions(body.transactions, filter)}

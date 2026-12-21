@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { confirmImportBatch } from "@/domains/finance/components/import-batch-bar";
+import { confirmImportBatch, discardImportBatch } from "@/domains/finance/components/import-batch-bar";
 import type { createApiClient } from "@/infra/api-client";
+import type { DecisionOutcome } from "@/domains/finance/hooks/use-import-decisions";
+import type { ImportBody } from "@/domains/finance/types/finance-api.types";
 
 type Client = ReturnType<typeof createApiClient>;
 
@@ -43,6 +45,29 @@ describe("confirmImportBatch", () => {
       ok: false,
       message: "Não foi possível confirmar a importação.",
       failures: [],
+    });
+  });
+});
+
+describe("discardImportBatch", () => {
+  it("discards every staged file of the batch", async () => {
+    const discard = async (): Promise<DecisionOutcome> => ({ ok: true, item: {} as ImportBody });
+
+    expect(await discardImportBatch(["imp-1", "imp-2"], "token", discard)).toEqual({
+      discardedIds: ["imp-1", "imp-2"],
+      failures: [],
+    });
+  });
+
+  it("keeps the files that failed to discard and reports their reasons", async () => {
+    const discard = async (importId: string): Promise<DecisionOutcome> =>
+      importId === "imp-2"
+        ? { ok: false, message: "Não foi possível descartar a importação." }
+        : { ok: true, item: {} as ImportBody };
+
+    expect(await discardImportBatch(["imp-1", "imp-2"], "token", discard)).toEqual({
+      discardedIds: ["imp-1"],
+      failures: [{ importId: "imp-2", message: "Não foi possível descartar a importação." }],
     });
   });
 });

@@ -50,4 +50,16 @@ describe("useImportSession", () => {
     expect(next.queue).toEqual([uploaded]);
     expect(next.message).toBe("1 arquivo(s) não puderam ser processados.");
   });
+
+  it("removes only the discarded files from the queue", () => {
+    const other = { importId: "imp-2", fileName: "extrato.pdf", accountName: "Itaú" };
+    const queued = { ...EMPTY, queue: [uploaded, other] };
+
+    const next = importSessionReducer(queued, {
+      type: "discarded",
+      outcome: { discardedIds: ["imp-1"], failures: [] },
+    });
+
+    expect(next.queue).toEqual([other]);
+  });
 });

@@ -7,7 +7,6 @@ interface AssistantHeaderProps {
   variant: "page" | "panel";
   mode: AssistantMode;
   onClose?: () => void;
-  onClear: () => void;
 }
 
 const MODE_LABELS: Record<AssistantMode, string> = {
@@ -15,7 +14,7 @@ const MODE_LABELS: Record<AssistantMode, string> = {
   extraction: "Extração de PDF",
 };
 
-export function AssistantHeader({ variant, mode, onClose, onClear }: AssistantHeaderProps) {
+export function AssistantHeader({ variant, mode, onClose }: AssistantHeaderProps) {
   const Heading = variant === "page" ? "h1" : "h2";
   return (
     <header className="flex flex-col gap-2 border-b border-black/5 pb-3">
@@ -30,13 +29,6 @@ export function AssistantHeader({ variant, mode, onClose, onClear }: AssistantHe
           Assistente
         </Heading>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onClear}
-            className="rounded-full px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
-          >
-            Limpar conversa
-          </button>
           {onClose === undefined ? null : (
             <IconButton label="Fechar assistente" onClick={onClose} icon={<CloseIcon />} className="lg:hidden" />
           )}

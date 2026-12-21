@@ -26,15 +26,11 @@ export function useBudgetEditor(token: string | null) {
     return saved;
   }
 
-  function saveCategory(input: CategoryBudgetInput): Promise<boolean> {
-    return run(() => putCategoryBudget(input, token));
-  }
-
   function saveStartDay(startDay: number): Promise<boolean> {
     return run(() => putBudgetPeriod(startDay, token));
   }
 
-  return { saveCategory, saveStartDay, pending, message };
+  return { saveStartDay, pending, message };
 }
 
 export async function putCategoryBudget(

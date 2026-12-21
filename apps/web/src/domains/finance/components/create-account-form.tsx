@@ -18,9 +18,10 @@ import { TextField } from "@/shared/ui/text-field";
 interface CreateAccountFormProps {
   token: string | null;
   onCreated: () => void;
+  onCancel?: () => void;
 }
 
-export function CreateAccountForm({ token, onCreated }: CreateAccountFormProps) {
+export function CreateAccountForm({ token, onCreated, onCancel }: CreateAccountFormProps) {
   const baseId = useId();
   const [values, setValues] = useState<AccountFormValues>(EMPTY_ACCOUNT_FORM);
   const [errors, setErrors] = useState<AccountFormErrors>({});
@@ -118,6 +119,11 @@ export function CreateAccountForm({ token, onCreated }: CreateAccountFormProps) 
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
+        {onCancel ? (
+          <Button variant="secondary" onClick={onCancel} disabled={creation.pending}>
+            Cancelar
+          </Button>
+        ) : null}
         <Button type="submit" disabled={creation.pending}>
           Cadastrar conta
         </Button>

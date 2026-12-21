@@ -1,11 +1,18 @@
-import { useState } from "react";
-import { askAssistant, confirmAssistantImport, discardAssistantImport } from "@/domains/finance/hooks/use-assistant";
+import { useEffect, useRef, useState } from "react";
+import {
+  askAssistantStream,
+  confirmAssistantImport,
+  discardAssistantImport,
+} from "@/domains/finance/hooks/use-assistant";
 import type { AssistantMessage, AssistantQuestion } from "@/domains/finance/types/assistant-thread.types";
 import {
   confirmedMessageOf,
   dismissedMessageOf,
   errorMessageOf,
+  pendingMessageOf,
   replyMessageOf,
+  stoppedMessageOf,
+  streamedMessageOf,
   userMessageOf,
 } from "@/domains/finance/utils/assistant-thread.util";
 import { invoiceFieldsOf } from "@/domains/finance/utils/invoice-selection.util";
@@ -21,6 +28,10 @@ export function useAssistantThread(token: string | null) {
   const [cycle, setCycle] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const streaming = useRef<AbortController | null>(null);
+
+  useEffect(() => () => streaming.current?.abort(), []);
 
   const invoice = invoiceFieldsOf({ cardId, cycle });
   const invoiceMessage = file !== null && !invoice.ok ? invoice.message : null;
@@ -30,6 +41,7 @@ export function useAssistantThread(token: string | null) {
     accountId: accountId === "" ? null : accountId,
     cardId: file !== null && invoice.ok && invoice.fields !== null ? invoice.fields.card_id : null,
     statementPeriod: file !== null && invoice.ok && invoice.fields !== null ? invoice.fields.statement_period : null,
+    conversationId,
   };
   const canSend =
     !pending &&
@@ -92,7 +104,8 @@ export function useAssistantThread(token: string | null) {
     setCycle("");
   }
 
-  function clear() {
+  function startNewConversation() {
+    setConversationId(null);
     setMessages([]);
     setDraft("");
     setFile(null);
@@ -101,12 +114,47 @@ export function useAssistantThread(token: string | null) {
     setNotice(null);
   }
 
+  function showConversation(id: string, stored: AssistantMessage[]) {
+    setConversationId(id);
+    setMessages(stored);
+    setDraft("");
+    setFile(null);
+    setCardId("");
+    setCycle("");
+    setNotice(null);
+  }
+
+  function cancel() {
+    streaming.current?.abort();
+  }
+
   async function run(payload: AssistantQuestion) {
+    const placeholder = pendingMessageOf();
+    setMessages((current) => [...current, placeholder]);
     setPending(true);
-    const outcome = await askAssistant(payload, token);
+    const controller = new AbortController();
+    streaming.current = controller;
+    const outcome = await askAssistantStream(
+      payload,
+      token,
+      (event) =>
+        setMessages((current) =>
+          current.map((item) => (item.id === placeholder.id ? streamedMessageOf(item, event) : item)),
+        ),
+      undefined,
+      controller.signal,
+    );
+    streaming.current = null;
     setPending(false);
+    if (!outcome.ok && outcome.kind === "cancelled") {
+      setMessages((current) => current.map((item) => (item.id === placeholder.id ? stoppedMessageOf(item) : item)));
+      return;
+    }
+    if (outcome.ok) setConversationId(outcome.value.conversationId);
     const next = outcome.ok ? replyMessageOf(outcome.value) : errorMessageOf(outcome, payload);
-    setMessages((current) => [...current, next]);
+    setMessages((current) =>
+      current.map((item) => (item.id === placeholder.id ? { ...next, id: placeholder.id } : item)),
+    );
   }
 
   return {
@@ -126,9 +174,13 @@ export function useAssistantThread(token: string | null) {
     pending,
     canSend,
     send,
+    cancel,
     retry,
     confirm,
     dismiss,
-    clear,
+    conversationId,
+    setNotice,
+    showConversation,
+    startNewConversation,
   };
 }

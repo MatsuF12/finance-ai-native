@@ -6,11 +6,12 @@ import { AccountDropCard } from "@/domains/finance/components/account-drop-card"
 import { CreateAccountForm } from "@/domains/finance/components/create-account-form";
 import { ImportBatchBar } from "@/domains/finance/components/import-batch-bar";
 import { ImportList } from "@/domains/finance/components/import-list";
+import { ImportsSkeleton } from "@/domains/finance/components/page-skeletons";
 import { useAccounts } from "@/domains/finance/hooks/use-accounts";
 import { useCards } from "@/domains/finance/hooks/use-cards";
 import { useImportSession, type ImportSessionEvent } from "@/domains/finance/hooks/use-import-session";
 import { useImports } from "@/domains/finance/hooks/use-imports";
-import { Skeleton } from "@/shared/ui/skeleton";
+import { Modal } from "@/shared/ui/modal";
 
 interface ImportsScreenProps {
   token: string | null;
@@ -24,6 +25,10 @@ export function ImportsScreen({ token }: ImportsScreenProps) {
   const { state: imports, reload: reloadImports } = useImports(token);
   const [addingBank, setAddingBank] = useState(false);
   const bankAccounts = accounts.status === "ready" ? accounts.data : [];
+
+  function closeAddBank() {
+    setAddingBank(false);
+  }
 
   function applyEvent(event: ImportSessionEvent) {
     dispatch(event);
@@ -50,11 +55,7 @@ export function ImportsScreen({ token }: ImportsScreenProps) {
       </header>
       {accounts.status === "error" ? <p role="alert">{accounts.message}</p> : null}
       {accounts.status === "loading" ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
-          <Skeleton className="h-44" />
-          <Skeleton className="h-44" />
-          <Skeleton className="h-44" />
-        </div>
+        <ImportsSkeleton />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {bankAccounts.map((account) => (
@@ -76,12 +77,25 @@ export function ImportsScreen({ token }: ImportsScreenProps) {
           />
         </div>
       )}
-      {addingBank ? <CreateAccountForm token={token} onCreated={() => setAddingBank(false)} /> : null}
+      <Modal open={addingBank} title="Adicionar banco" onClose={closeAddBank}>
+        <button
+          type="button"
+          aria-label="Fechar"
+          onClick={closeAddBank}
+          className="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full text-muted hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <span aria-hidden="true" className="text-lg leading-none">
+            ×
+          </span>
+        </button>
+        <CreateAccountForm token={token} onCreated={closeAddBank} onCancel={closeAddBank} />
+      </Modal>
       {session.message === null ? null : <p role="alert">{session.message}</p>}
       <ImportBatchBar
         queue={session.queue}
         token={token}
         onConfirmed={(outcome) => applyEvent({ type: "confirmed", outcome })}
+        onDiscarded={(outcome) => applyEvent({ type: "discarded", outcome })}
       />
       <section aria-labelledby="imports-list-title" className="flex flex-col gap-3">
         <h2 id="imports-list-title" className="text-lg font-semibold">

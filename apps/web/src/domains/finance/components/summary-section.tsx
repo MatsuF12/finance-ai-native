@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { RemoteView } from "@/domains/finance/components/remote-view";
 import { SummaryList } from "@/domains/finance/components/summary-list";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { groupSummaries, type SummaryPeriod } from "@/domains/finance/utils/summary-period.util";
 import type { SummaryItem } from "@/domains/finance/types/finance-api.types";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/segmented-control";
@@ -23,7 +24,9 @@ export function SummarySection({ summaries, children }: SummarySectionProps) {
         </h2>
         <SegmentedControl label="Período do resumo" options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
       </div>
-      <RemoteView state={summaries}>{(items) => <SummaryList items={groupSummaries(items, period)} />}</RemoteView>
+      <RemoteView state={summaries} skeleton={<Skeleton className="h-12" />}>
+        {(items) => <SummaryList items={groupSummaries(items, period)} />}
+      </RemoteView>
       <div className="stagger grid gap-4 md:grid-cols-2">{children}</div>
     </section>
   );

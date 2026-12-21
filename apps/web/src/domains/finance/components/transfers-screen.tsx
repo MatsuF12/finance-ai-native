@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ClassifiedTransferRow } from "@/domains/finance/components/classified-transfer-row";
 import { PendingTransferCard } from "@/domains/finance/components/pending-transfer-card";
+import { TransfersSkeleton } from "@/domains/finance/components/page-skeletons";
 import { RemoteView } from "@/domains/finance/components/remote-view";
 import { useAccounts } from "@/domains/finance/hooks/use-accounts";
 import { useTransfers } from "@/domains/finance/hooks/use-transfers";
@@ -13,9 +14,14 @@ import {
   type TransferEntry,
   type TransferTab,
 } from "@/domains/finance/utils/transfer-entry.util";
+import { NavIcon } from "@/shared/ui/app-shell/nav-icon";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/segmented-control";
+import { Tooltip } from "@/shared/ui/tooltip";
+
+const PAIRING_HELP =
+  "Procura saídas e entradas de mesmo valor em datas próximas e as pareia como transferência entre contas. Não cria lançamento.";
 
 interface TransfersScreenProps {
   token: string | null;
@@ -30,7 +36,7 @@ export function TransfersScreen({ token }: TransfersScreenProps) {
   return (
     <section aria-labelledby="transfers-title" className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h1 id="transfers-title" className="page-title">
             Transferências
           </h1>
@@ -38,9 +44,14 @@ export function TransfersScreen({ token }: TransfersScreenProps) {
             {(entries) => <Summary entries={entries} />}
           </RemoteView>
         </div>
-        <Button type="button" variant="secondary" onClick={() => void transfers.runPairing()}>
-          Procurar pares
-        </Button>
+        <Tooltip align="end" content={PAIRING_HELP}>
+          {(trigger) => (
+            <Button type="button" variant="secondary" {...trigger} onClick={() => void transfers.runPairing()}>
+              <NavIcon name="transfer" />
+              Procurar pares
+            </Button>
+          )}
+        </Tooltip>
       </header>
       <SegmentedControl label="Filtrar transferências" options={TAB_OPTIONS} value={tab} onChange={setTab} />
       {transfers.message === null ? null : (
@@ -48,7 +59,7 @@ export function TransfersScreen({ token }: TransfersScreenProps) {
           {transfers.message}
         </p>
       )}
-      <RemoteView state={transfers.state} skeletonClassName="h-48">
+      <RemoteView state={transfers.state} skeleton={<TransfersSkeleton />}>
         {(entries) => (
           <TransferList
             entries={filterTransferEntries(entries, tab)}

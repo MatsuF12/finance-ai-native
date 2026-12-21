@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { BankCardVisual } from "@/domains/finance/components/bank-card-visual";
 import { CardForm } from "@/domains/finance/components/card-form";
+import { CardsSkeleton } from "@/domains/finance/components/page-skeletons";
 import { InformativeLimit } from "@/domains/finance/components/informative-limit";
 import { RemoteView } from "@/domains/finance/components/remote-view";
 import { useAccounts } from "@/domains/finance/hooks/use-accounts";
@@ -67,7 +68,7 @@ export function CardsScreen({ token }: CardsScreenProps) {
 
 function CardList({ state, accounts }: { state: RemoteState<CardItem[]>; accounts: AccountItem[] }) {
   return (
-    <RemoteView state={state} skeletonClassName="h-40">
+    <RemoteView state={state} skeleton={<CardsSkeleton />}>
       {(cards) => <CardGrid cards={cards} accounts={accounts} />}
     </RemoteView>
   );

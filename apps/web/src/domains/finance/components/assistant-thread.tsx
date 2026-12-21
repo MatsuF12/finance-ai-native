@@ -38,11 +38,6 @@ export function AssistantThread({ messages, pending, onPick, onConfirm, onDismis
           />
         ))
       )}
-      {pending ? (
-        <p role="status" className="self-start rounded-full bg-black/5 px-3 py-1 text-xs text-muted">
-          Pensando…
-        </p>
-      ) : null}
     </div>
   );
 }

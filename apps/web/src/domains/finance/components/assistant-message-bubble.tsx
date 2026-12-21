@@ -1,5 +1,7 @@
+import { AssistantThinking } from "@/domains/finance/components/assistant-thinking";
 import { ExtractionConfirmCard } from "@/domains/finance/components/extraction-confirm-card";
 import type { AssistantMessage, AssistantMessageState } from "@/domains/finance/types/assistant-thread.types";
+import { renderAssistantMarkdown } from "@/domains/finance/utils/assistant-markdown.util";
 import { Button } from "@/shared/ui/button";
 import { Chip } from "@/shared/ui/chip";
 import { cn } from "@/shared/utils/cn.util";
@@ -45,10 +47,15 @@ export function AssistantMessageBubble({
         {message.attachment === null ? null : (
           <p className="text-xs font-medium text-muted">PDF: {message.attachment}</p>
         )}
-        {message.text === "" ? null : (
-          <p role={message.state === "error" ? "alert" : undefined} className="whitespace-pre-line">
-            {message.text}
-          </p>
+        {message.text === "" && !isUser && (message.state === "thinking" || message.state === "tool") ? (
+          <AssistantThinking stage={message.state} />
+        ) : null}
+        {message.text === "" ? null : isUser ? (
+          <p className="whitespace-pre-line">{message.text}</p>
+        ) : (
+          <div role={message.state === "error" ? "alert" : undefined} className="flex flex-col gap-2">
+            {renderAssistantMarkdown(message.text)}
+          </div>
         )}
       </div>
       <div className="flex items-center gap-2">

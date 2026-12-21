@@ -24,8 +24,8 @@ describe("assistant thread messages", () => {
   });
 
   it("waits for a confirmation only when the reply carries an import", () => {
-    expect(replyMessageOf({ reply: "Oi.", importId: null }).state).toBe("reply");
-    expect(replyMessageOf({ reply: "Li 2 lançamentos.", importId: "imp-1" })).toMatchObject({
+    expect(replyMessageOf({ reply: "Oi.", importId: null , conversationId: "c-1" }).state).toBe("reply");
+    expect(replyMessageOf({ reply: "Li 2 lançamentos.", importId: "imp-1" , conversationId: "c-1" })).toMatchObject({
       state: "awaiting",
       importId: "imp-1",
     });
@@ -37,7 +37,7 @@ describe("assistant thread messages", () => {
   });
 
   it("keeps the awaiting state when the confirmation fails, and marks it saved when it works", () => {
-    const awaiting = replyMessageOf({ reply: "Li 2.", importId: "imp-1" });
+    const awaiting = replyMessageOf({ reply: "Li 2.", importId: "imp-1" , conversationId: "c-1" });
 
     expect(confirmedMessageOf(awaiting, { ok: false, message: "Falhou." })).toMatchObject({
       state: "awaiting",
@@ -49,7 +49,7 @@ describe("assistant thread messages", () => {
   });
 
   it("dismisses an import and says nothing was saved", () => {
-    const dismissed: AssistantMessage = dismissedMessageOf(replyMessageOf({ reply: "Li.", importId: "imp-1" }));
+    const dismissed: AssistantMessage = dismissedMessageOf(replyMessageOf({ reply: "Li.", importId: "imp-1" , conversationId: "c-1" }));
 
     expect(dismissed).toMatchObject({ state: "dismissed", notice: "Cancelado. Nada foi salvo." });
   });

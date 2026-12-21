@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { BudgetLimitForm } from "@/domains/finance/components/budget-limit-form";
 import { overrunLabel } from "@/domains/finance/utils/overrun-label.util";
 import { envelopeTitleOf, spentPercentOf, type Envelope } from "@/domains/finance/utils/budget-envelope.util";
 import { decimalToCents } from "@/domains/finance/utils/format.util";
@@ -13,12 +11,10 @@ import { formatMoney } from "@/shared/utils/format.util";
 
 interface BudgetEnvelopeProps {
   envelope: Envelope;
-  token: string | null;
-  onSaved: () => void;
+  onEditLimit: (envelope: Envelope) => void;
 }
 
-export function BudgetEnvelope({ envelope, token, onSaved }: BudgetEnvelopeProps) {
-  const [editing, setEditing] = useState(false);
+export function BudgetEnvelope({ envelope, onEditLimit }: BudgetEnvelopeProps) {
   const name = envelopeTitleOf(envelope.category);
   const limitCents = envelope.budget === null ? 0 : decimalToCents(envelope.budget.limit);
   const spentCents = envelope.position === null ? 0 : decimalToCents(envelope.position.spent);
@@ -52,21 +48,10 @@ export function BudgetEnvelope({ envelope, token, onSaved }: BudgetEnvelopeProps
       ) : null}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-muted">
         {envelope.budget === null ? null : <span>Janela: {envelope.budget.carryover_window_months} meses</span>}
-        <Button variant="secondary" onClick={() => setEditing((current) => !current)} aria-expanded={editing}>
+        <Button variant="secondary" onClick={() => onEditLimit(envelope)}>
           {envelope.budget === null ? "Definir limite" : "Editar limite"}
         </Button>
       </div>
-      {editing ? (
-        <BudgetLimitForm
-          envelope={envelope}
-          token={token}
-          onSaved={() => {
-            setEditing(false);
-            onSaved();
-          }}
-          onCancel={() => setEditing(false)}
-        />
-      ) : null}
     </Card>
   );
 }

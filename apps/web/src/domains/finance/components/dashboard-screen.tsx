@@ -11,6 +11,7 @@ import { useDashboard } from "@/domains/finance/hooks/use-dashboard";
 import { useSummaries } from "@/domains/finance/hooks/use-summaries";
 import type { ModalHorizon } from "@/domains/finance/types/finance-api.types";
 import { localIsoDate } from "@/domains/finance/utils/budget-period.util";
+import { DashboardSkeleton } from "@/domains/finance/components/page-skeletons";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 interface DashboardScreenProps {
@@ -49,7 +50,7 @@ function LiveDashboardScreen({ competenceMonth, token, firstName }: DashboardScr
 
   return (
     <section aria-label="Painel">
-      <RemoteView state={dashboard}>
+      <RemoteView state={dashboard} skeleton={<DashboardSkeleton />}>
         {(data) => (
           <RemoteView state={budget}>
             {(budgetData) => (

@@ -43,11 +43,11 @@ export function DashboardContent({
           <GreetingHeadline now={now} firstName={firstName} />
         </div>
         <GoalProgressCard categories={dashboard.categories} />
-        <RemoteView state={accounts} skeletonClassName="h-28">
+        <RemoteView state={accounts} skeletonClassName="h-[142px]">
           {(list) => <ProjectedBalanceTile accounts={list} />}
         </RemoteView>
         <div className="md:col-span-2">
-          <RemoteView state={accounts} skeletonClassName="h-28">
+          <RemoteView state={accounts} skeletonClassName="h-[128px]">
             {(list) => <DailySpendCard accounts={list} dashboard={dashboard} period={period} today={today} />}
           </RemoteView>
         </div>

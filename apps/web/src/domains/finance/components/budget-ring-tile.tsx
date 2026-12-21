@@ -23,7 +23,13 @@ export function BudgetRingTile({ category }: BudgetRingTileProps) {
   const name = categoryLabel(category.category);
   return (
     <Card className="flex items-center gap-4">
-      <RingChart percent={percent} label={`Orçamento de ${name}`} size={72} strokeWidth={8} />
+      <RingChart
+        percent={percent}
+        label={`Orçamento de ${name}`}
+        size={72}
+        strokeWidth={8}
+        tooltip={`${name}: ${formatMoney(decimalToCents(category.spent))} de ${formatMoney(decimalToCents(category.limit))}, ${percent}% consumido`}
+      />
       <div className="flex flex-col gap-1">
         <span className="text-xs text-muted">Orçamento</span>
         <p className="text-sm font-medium tabular-nums">

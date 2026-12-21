@@ -36,9 +36,12 @@ export function AssistantLayer({ token }: AssistantLayerProps) {
     panelRef.current?.querySelector<HTMLInputElement>('input[type="text"]')?.focus();
   }, [assistantOpen]);
 
+  // Em /assistant a página já monta a lista e a conversa; o painel não pode montar outra cópia.
+  if (fullPage) return null;
+
   return (
     <>
-      {assistantOpen && !fullPage ? (
+      {assistantOpen ? (
         <button
           type="button"
           aria-label="Fechar assistente"
@@ -46,7 +49,7 @@ export function AssistantLayer({ token }: AssistantLayerProps) {
           className="fixed inset-0 z-40 bg-ink/40 lg:hidden"
         />
       ) : null}
-      {assistantOpen || fullPage ? null : (
+      {assistantOpen ? null : (
         <button
           type="button"
           onClick={(event) => openAssistant(event.currentTarget)}
@@ -70,8 +73,7 @@ export function AssistantLayer({ token }: AssistantLayerProps) {
           "transition-[width] motion-reduce:transition-none",
           collapsed ? "lg:w-16" : "lg:w-[340px]",
           "xl:top-6 xl:h-[calc(100vh-3rem)]",
-          fullPage && "hidden",
-          !fullPage && (assistantOpen ? "flex" : "hidden lg:flex"),
+          assistantOpen ? "flex" : "hidden lg:flex",
         )}
       >
         <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-black/15 lg:hidden" />

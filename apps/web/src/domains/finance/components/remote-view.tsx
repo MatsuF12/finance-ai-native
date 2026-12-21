@@ -6,6 +6,7 @@ interface RemoteViewProps<T> {
   state: RemoteState<T>;
   children: (data: T) => ReactNode;
   skeletonClassName?: string;
+  skeleton?: ReactNode;
 }
 
 const MOCK_HINT =
@@ -13,12 +14,12 @@ const MOCK_HINT =
     ? "Modo dev:mock: nenhuma API responde. Os dados reais só aparecem com a API ligada."
     : null;
 
-export function RemoteView<T>({ state, children, skeletonClassName }: RemoteViewProps<T>) {
+export function RemoteView<T>({ state, children, skeletonClassName, skeleton }: RemoteViewProps<T>) {
   switch (state.status) {
     case "ready":
       return children(state.data);
     case "loading":
-      return <Skeleton className={skeletonClassName} />;
+      return skeleton ?? <Skeleton className={skeletonClassName} />;
     case "error":
       return (
         <div role="alert" className="flex flex-col gap-1 rounded-card border border-danger/20 bg-danger-soft p-4">

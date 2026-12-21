@@ -18,7 +18,9 @@ interface AssistantComposerProps {
   cards: RemoteState<CardItem[]>;
   invoice: AssistantInvoice;
   canSend: boolean;
+  pending: boolean;
   onSend: () => void;
+  onCancel: () => void;
 }
 
 export interface AssistantInvoice {
@@ -40,7 +42,9 @@ export function AssistantComposer({
   cards,
   invoice,
   canSend,
+  pending,
   onSend,
+  onCancel,
 }: AssistantComposerProps) {
   const [dragging, setDragging] = useState(false);
 
@@ -117,17 +121,28 @@ export function AssistantComposer({
             className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted"
           />
         </label>
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label="Enviar"
-          className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-soft",
-            "transition-opacity disabled:opacity-40",
-          )}
-        >
-          <SendIcon />
-        </button>
+        {pending ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Parar resposta"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-soft"
+          >
+            <span aria-hidden="true" className="size-3 rounded-sm bg-current" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label="Enviar"
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-soft",
+              "transition-opacity disabled:opacity-40",
+            )}
+          >
+            <SendIcon />
+          </button>
+        )}
       </div>
     </form>
   );
