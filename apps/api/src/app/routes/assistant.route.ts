@@ -10,19 +10,25 @@ import {
 import { idempotencyKeySchema } from "@/domains/finance";
 import type { Container } from "@/app/container";
 import { createRequireAuth, type AuthEnv } from "@/app/middleware/auth.middleware";
+import { requireUserRateLimit } from "@/app/middleware/user-rate-limit.middleware";
 
 export function createAssistantRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
-    .post("/messages", zValidator("form", assistantMessageFormSchema), async (c) => {
-      const form = c.req.valid("form");
-      const statement = await toStatementUpload(form);
-      const result = await container.perf.measure("chat", () =>
-        container.assistant.ask(c.get("userId"), { message: form.message, statement }),
-      );
-      if (!result.ok) return c.json(errorBody(result.error), ERROR_STATUS[result.error.code]);
-      return c.json({ reply: result.value.reply, import_id: result.value.importId });
-    })
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
+    .post(
+      "/messages",
+      requireUserRateLimit(container.assistantLimiter, "assistant"),
+      zValidator("form", assistantMessageFormSchema),
+      async (c) => {
+        const form = c.req.valid("form");
+        const statement = await toStatementUpload(form);
+        const result = await container.perf.measure("chat", () =>
+          container.assistant.ask(c.get("userId"), { message: form.message, statement }),
+        );
+        if (!result.ok) return c.json(errorBody(result.error), ERROR_STATUS[result.error.code]);
+        return c.json({ reply: result.value.reply, import_id: result.value.importId });
+      },
+    )
     .post("/imports/:id/confirm", zValidator("param", assistantImportParamSchema), async (c) => {
       const key = c.req.header("Idempotency-Key") ?? null;
       if (key !== null && !idempotencyKeySchema.safeParse(key).success) {
