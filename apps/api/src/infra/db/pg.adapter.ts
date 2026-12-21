@@ -2,7 +2,12 @@ import pg from "pg";
 import type { Db } from "@/infra/db/db.port";
 
 export function createPgDb(connectionString: string): Db {
-  const pool = new pg.Pool({ connectionString });
+  const pool = new pg.Pool({
+    connectionString,
+    ssl: { rejectUnauthorized: false },
+    statement_timeout: STATEMENT_TIMEOUT_MS,
+    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+  });
 
   return {
     query: (sql, params) => queryRows(pool, sql, params),
@@ -32,7 +37,6 @@ function clientDb(client: pg.PoolClient): Db {
     async exec(sql) {
       await client.query(sql);
     },
-    // Already inside the transaction, so the nested work joins it.
     withTransaction: (work) => work(clientDb(client)),
   };
 }
@@ -45,3 +49,6 @@ async function queryRows(
   const result = await runner.query<Record<string, unknown>>(sql, [...params]);
   return result.rows;
 }
+
+const STATEMENT_TIMEOUT_MS = 15_000;
+const CONNECTION_TIMEOUT_MS = 5_000;
