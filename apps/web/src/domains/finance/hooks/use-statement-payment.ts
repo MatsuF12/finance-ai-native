@@ -6,7 +6,6 @@ export interface StatementPaymentInput {
   cardId: string;
   periodStart: string;
   paidAt: string;
-  // Null lets the API use the card's linked account, or mark the payment as unlinked (FS-41).
   accountId: string | null;
 }
 
@@ -33,7 +32,6 @@ export function useStatementPayment(token: string | null) {
   return { pay, message, pending };
 }
 
-// Paying a statement posts one outflow on the payment date (FS-29).
 export async function payStatement(
   input: StatementPaymentInput,
   token: string | null,

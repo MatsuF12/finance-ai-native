@@ -4,7 +4,19 @@ import { API_URL } from "@/shared/config/app.config";
 import type { RemoteState } from "@/shared/types";
 import type { AccountItem } from "@/domains/finance/types/finance-api.types";
 
-// The list refetches when the institution filter changes or when reload is called after a create.
+const accountsListeners = new Set<() => void>();
+
+export function onAccountsChanged(listener: () => void): () => void {
+  accountsListeners.add(listener);
+  return () => {
+    accountsListeners.delete(listener);
+  };
+}
+
+export function notifyAccountsChanged(): void {
+  for (const listener of accountsListeners) listener();
+}
+
 export function useAccounts(token: string | null, institutionFilter: string) {
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<RemoteState<AccountItem[]>>({ status: "loading" });
@@ -19,12 +31,13 @@ export function useAccounts(token: string | null, institutionFilter: string) {
     };
   }, [institutionFilter, token, revision]);
 
+  useEffect(() => onAccountsChanged(() => setRevision((current) => current + 1)), []);
+
   const reload = useCallback(() => setRevision((current) => current + 1), []);
 
   return { state, reload };
 }
 
-// A blank filter lists every account. Otherwise the API filters by institution (FS-49).
 export async function fetchAccounts(
   institutionFilter: string,
   token: string | null,

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createApiClient } from "@/infra/api-client";
 import { API_URL } from "@/shared/config/app.config";
 import type { RemoteState } from "@/shared/types";
 import type { CardItem } from "@/domains/finance/types/finance-api.types";
 
-export function useCards(token: string | null): RemoteState<CardItem[]> {
+export function useCards(token: string | null) {
+  const [revision, setRevision] = useState(0);
   const [state, setState] = useState<RemoteState<CardItem[]>>({ status: "loading" });
 
   useEffect(() => {
@@ -15,12 +16,13 @@ export function useCards(token: string | null): RemoteState<CardItem[]> {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, revision]);
 
-  return state;
+  const reload = useCallback(() => setRevision((current) => current + 1), []);
+
+  return { state, reload };
 }
 
-// Without a session the API is not called at all.
 export async function fetchCards(
   token: string | null,
   client = createApiClient(API_URL),

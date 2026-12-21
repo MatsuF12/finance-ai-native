@@ -1,16 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createApiClient } from "@/infra/api-client";
 import { API_URL } from "@/shared/config/app.config";
 import type { RemoteState } from "@/shared/types";
 import type { CommitmentsBody, ModalHorizon } from "@/domains/finance/types/finance-api.types";
 
-// Fetches only while the commitments modal is open, so the dashboard stays one request.
-export function useCommitments(
-  competenceMonth: string,
-  horizon: ModalHorizon,
-  token: string | null,
-  enabled: boolean,
-): RemoteState<CommitmentsBody> {
+export function useCommitments(competenceMonth: string, horizon: ModalHorizon, token: string | null, enabled: boolean) {
+  const [revision, setRevision] = useState(0);
   const [state, setState] = useState<RemoteState<CommitmentsBody>>({ status: "loading" });
 
   useEffect(() => {
@@ -22,9 +17,11 @@ export function useCommitments(
     return () => {
       active = false;
     };
-  }, [competenceMonth, horizon, token, enabled]);
+  }, [competenceMonth, horizon, token, enabled, revision]);
 
-  return state;
+  const reload = useCallback(() => setRevision((current) => current + 1), []);
+
+  return { state, reload };
 }
 
 export async function fetchCommitments(

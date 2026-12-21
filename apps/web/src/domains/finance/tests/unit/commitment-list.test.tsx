@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CommitmentsCard } from "@/domains/finance/components/commitments-card";
+import { CommitmentList } from "@/domains/finance/components/commitment-list";
 import type { CommitmentItem } from "@/domains/finance/types/finance-api.types";
 
 const planned: CommitmentItem = {
@@ -16,7 +16,7 @@ const planned: CommitmentItem = {
 
 const orphan: CommitmentItem = { ...planned, id: "33333333-3333-4333-8333-333333333333", status: "orphan" };
 
-describe("CommitmentsCard", () => {
+describe("CommitmentList", () => {
   it("lists each commitment with its date, amount and status label", () => {
     const markup = render([planned]);
 
@@ -41,5 +41,5 @@ describe("CommitmentsCard", () => {
 });
 
 function render(items: CommitmentItem[]): string {
-  return renderToStaticMarkup(<CommitmentsCard items={items} total="-100.00" onOpenAll={() => undefined} />);
+  return renderToStaticMarkup(<CommitmentList items={items} emptyText="Nenhum compromisso neste mês." />);
 }

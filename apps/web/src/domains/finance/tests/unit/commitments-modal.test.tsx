@@ -16,10 +16,8 @@ const item: CommitmentItem = {
   status: "planned",
 };
 
-const ready: RemoteState<CommitmentsBody> = {
-  status: "ready",
-  data: { competence_month: "2026-12-01", horizon: "3m", total: "-100.00", items: [item] },
-};
+const readyBody: CommitmentsBody = { competence_month: "2026-12-01", horizon: "3m", total: "-100.00", items: [item] };
+const ready: RemoteState<CommitmentsBody> = { status: "ready", data: readyBody };
 
 describe("CommitmentsModal filter", () => {
   it("marks the horizon that is selected", () => {
@@ -59,6 +57,58 @@ describe("CommitmentsModal filter", () => {
   });
 });
 
+describe("CommitmentsModal dialog", () => {
+  it("is a named modal dialog with its own close button", () => {
+    const markup = render({ state: ready, horizon: "3m" });
+
+    expect(markup).toContain('role="dialog"');
+    expect(markup).toContain('aria-modal="true"');
+    expect(markup).toContain('aria-label="Todos os compromissos"');
+    expect(markup).toContain(">Fechar</button>");
+  });
+});
+
+describe("CommitmentsModal writes", () => {
+  it("is read-only in the demo: no launch action and no new recurring cost", () => {
+    const markup = render({ state: ready, horizon: "3m" });
+
+    expect(markup).toContain("Somente leitura");
+    expect(markup).not.toContain("Lançar");
+    expect(markup).not.toContain("Novo custo recorrente");
+  });
+
+  it("offers a launch action on each planned row and a new recurring cost on the live screen", () => {
+    const markup = renderWritable({ state: ready, horizon: "3m" });
+
+    expect(markup).toContain('aria-label="Lançar Notebook, parcela 1 de 3"');
+    expect(markup).toContain("Novo custo recorrente");
+    expect(markup).not.toContain("Somente leitura");
+  });
+
+  it("offers no launch action on a row already settled", () => {
+    const paid: RemoteState<CommitmentsBody> = {
+      status: "ready",
+      data: { ...readyBody, items: [{ ...item, status: "paid" }] },
+    };
+
+    const markup = renderWritable({ state: paid, horizon: "3m" });
+
+    expect(markup).not.toContain("Lançar Notebook");
+  });
+});
+
+function renderWritable({ state, horizon }: RenderInput): string {
+  return renderToStaticMarkup(
+    <CommitmentsModal
+      state={state}
+      horizon={horizon}
+      onHorizonChange={() => undefined}
+      onClose={() => undefined}
+      writes={{ token: "session-token", today: "2026-12-18", accounts: [], onChanged: () => undefined }}
+    />,
+  );
+}
+
 interface RenderInput {
   state: RemoteState<CommitmentsBody>;
   horizon: ModalHorizon;
@@ -70,7 +120,6 @@ function render({ state, horizon }: RenderInput): string {
   );
 }
 
-// The modal has no hooks, so its element tree can be walked without rendering.
 function findButton(node: ReactNode, label: string): ReactElement<{ onClick?: () => void }> | null {
   for (const child of Children.toArray(node)) {
     if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(child)) continue;
