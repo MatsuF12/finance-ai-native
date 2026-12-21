@@ -1,6 +1,5 @@
 import type { CategoryName } from "@/domains/finance/types/category.types";
 
-// FS-17: deterministic suggestion from the description. The LLM path comes in P7.
 export function suggestCategory(description: string): CategoryName | null {
   const rule = CATEGORY_RULES.find(({ pattern }) => pattern.test(description));
   return rule?.category ?? null;

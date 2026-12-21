@@ -4,11 +4,9 @@ export interface CategoryLedgerInput {
   limitCents: number;
   windowMonths: number;
   startMonth: string;
-  // Positive spend per competence month, in cents.
   spentByMonth: ReadonlyMap<string, number>;
 }
 
-// A surplus that left its window in `expiredIn`. Whatever is left of it moves to the reserve (FS-04).
 export interface SurplusExpiry {
   period: string;
   cents: number;
@@ -16,13 +14,10 @@ export interface SurplusExpiry {
 }
 
 export interface CategoryLedger {
-  // Carryover usable at the start of each month, before that month's spending.
   carryByMonth: Map<string, number>;
   expiries: SurplusExpiry[];
 }
 
-// Walks the months from the category start to `lastMonth`. Each month's surplus is usable for the next `windowMonths`
-// months. Overspend draws on the oldest surplus first (FIFO). Pure: the same input always gives the same ledger.
 export function simulateLedger(input: CategoryLedgerInput, lastMonth: string): CategoryLedger {
   const pool: Surplus[] = [];
   const carryByMonth = new Map<string, number>();
@@ -55,7 +50,6 @@ function monthsFrom(startMonth: string, lastMonth: string): string[] {
   return months;
 }
 
-// A surplus from month m is usable in m+1 .. m+window. It leaves the pool when a month past that range starts.
 function expireBefore(pool: Surplus[], month: string, windowMonths: number): SurplusExpiry[] {
   const expired: SurplusExpiry[] = [];
   for (let index = pool.length - 1; index >= 0; index--) {
@@ -67,7 +61,6 @@ function expireBefore(pool: Surplus[], month: string, windowMonths: number): Sur
   return expired.reverse();
 }
 
-// Consumes the oldest surplus first.
 function draw(pool: Surplus[], amountCents: number): void {
   let remaining = amountCents;
   for (const surplus of pool) {
@@ -85,7 +78,6 @@ function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-// Spend above the limit plus carryover, in cents. Never negative.
 export function overspendOf(input: { spentCents: number; limitCents: number; carryCents: number }): number {
   return Math.max(0, input.spentCents - (input.limitCents + input.carryCents));
 }

@@ -96,7 +96,6 @@ describe("FS-17: dual categorization with suggestion history", () => {
     expect(await historyOf(body?.lines[0]?.id ?? "")).toEqual([]);
   });
 
-  // The total does not match, so the import stays under review and its categories can still be set.
   async function importPadaria(): Promise<ImportedLine & { importId: string }> {
     const uploaded = await uploadStatement(testApp, USER_A, [
       "05/11/2026 PADARIA CENTRAL -42,50",

@@ -10,7 +10,6 @@ export interface CategoryState {
   ledger: CategoryLedger;
 }
 
-// Positive spend in cents, per category and budget month.
 export type SpendMap = Map<string, Map<string, number>>;
 
 export interface BudgetStates {
@@ -18,7 +17,6 @@ export interface BudgetStates {
   spendMap: SpendMap;
 }
 
-// Spend history from the earliest category start to `lastMonth`, so each carryover ledger has every month it needs.
 export async function loadBudgetStates(
   userId: string,
   budget: BudgetSnapshot,

@@ -14,7 +14,6 @@ import {
 
 const DECEMBER = "2026-12-01";
 
-// Decision 2026-12-11 00:52: yellow pace warning at 80% consumed and a projection above the limit.
 describe("DEC-20261211-0052: budget pace alert", () => {
   let testApp: TestApp;
   let accountId: string;
