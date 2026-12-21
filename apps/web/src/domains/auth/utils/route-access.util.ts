@@ -16,8 +16,18 @@ export function withReturnPath(target: string, returnPath: string): string {
 }
 
 export function resolveNextPath(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
-  return value;
+  if (!value || !value.startsWith("/") || UNSAFE_NEXT_CHARACTERS.test(value)) return "/";
+  let target: URL;
+  try {
+    target = new URL(value, SAFE_BASE_ORIGIN);
+  } catch {
+    return "/";
+  }
+  if (target.origin !== SAFE_BASE_ORIGIN) return "/";
+  return `${target.pathname}${target.search}${target.hash}`;
 }
+
+const SAFE_BASE_ORIGIN = "https://same-origin.invalid";
+const UNSAFE_NEXT_CHARACTERS = /[\p{Cc}\\]/u;
 
 const PUBLIC_AUTH_PATHS: readonly string[] = ["/login", "/forgot-password", "/reset-password", "/auth/callback"];

@@ -40,4 +40,14 @@ describe("resolveNextPath", () => {
     expect(resolveNextPath("//evil.example")).toBe("/");
     expect(resolveNextPath("/\\evil.example")).toBe("/");
   });
+
+  it("rejects control characters that browsers strip from URLs", () => {
+    expect(resolveNextPath("/\t/evil.example")).toBe("/");
+    expect(resolveNextPath("/\n/evil.example")).toBe("/");
+  });
+
+  it("keeps the query string and hash of a same-origin path", () => {
+    expect(resolveNextPath("/accounts?x=1")).toBe("/accounts?x=1");
+    expect(resolveNextPath("/ok")).toBe("/ok");
+  });
 });

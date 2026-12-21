@@ -9,7 +9,10 @@ export async function GET(request: NextRequest) {
   if (code) {
     const supabase = await createSupabaseServerClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, origin));
+    if (!error) {
+      const destination = new URL(next, origin);
+      return NextResponse.redirect(destination.origin === origin ? destination : new URL("/", origin));
+    }
   }
   const failure = next === "/reset-password" ? "/forgot-password?erro=link-expirado" : "/login?erro=acesso";
   return NextResponse.redirect(new URL(failure, origin));
