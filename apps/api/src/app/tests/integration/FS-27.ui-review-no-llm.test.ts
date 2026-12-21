@@ -10,7 +10,6 @@ import {
 import { confirmBatch, uploadStatement, type BatchedImport } from "@/app/tests/support/statement-pdf.support";
 import { BALANCED_LINES } from "@/app/tests/support/assistant.support";
 
-// The total does not match, so the import waits in review and the user edits its lines before saving.
 const MISMATCHED_LINES = ["06/12/2026 POSTO SHELL -80,00", "Total da fatura -90,00"];
 
 describe("FS-27: two PDF import paths, shared extraction, UI review without LLM", () => {

@@ -7,13 +7,10 @@ export interface InferenceCall {
 }
 
 export interface FakeInference extends InferencePort {
-  // The user prompt of every call, in order. Its length is the number of inference calls.
   readonly prompts: string[];
-  // Everything the model received on each call, including tool results sent back to it.
   readonly calls: InferenceCall[];
 }
 
-// Answers the queued outcomes in order, then answers with a fixed summary.
 export function createFakeInference(outcomes: Result<InferenceReply, InferenceFailure>[] = []): FakeInference {
   const queued = [...outcomes];
   const prompts: string[] = [];

@@ -7,29 +7,43 @@ import {
   type AssistantError,
   type AssistantMessageForm,
 } from "@/domains/ai";
+import { idempotencyKeySchema } from "@/domains/finance";
 import type { Container } from "@/app/container";
 import { createRequireAuth, type AuthEnv } from "@/app/middleware/auth.middleware";
 
 export function createAssistantRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtSecret: container.jwtSecret, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
     .post("/messages", zValidator("form", assistantMessageFormSchema), async (c) => {
       const form = c.req.valid("form");
-      const result = await container.assistant.ask(c.get("userId"), {
-        message: form.message,
-        statement: await toStatementUpload(form),
-      });
+      const statement = await toStatementUpload(form);
+      const result = await container.perf.measure("chat", () =>
+        container.assistant.ask(c.get("userId"), { message: form.message, statement }),
+      );
       if (!result.ok) return c.json(errorBody(result.error), ERROR_STATUS[result.error.code]);
       return c.json({ reply: result.value.reply, import_id: result.value.importId });
     })
     .post("/imports/:id/confirm", zValidator("param", assistantImportParamSchema), async (c) => {
-      const result = await container.assistant.confirm(c.get("userId"), c.req.valid("param").id);
+      const key = c.req.header("Idempotency-Key") ?? null;
+      if (key !== null && !idempotencyKeySchema.safeParse(key).success) {
+        return c.json({ error: "invalid-idempotency-key" }, 400);
+      }
+      const result = await container.perf.measure("chat", () =>
+        container.assistant.confirm(c.get("userId"), c.req.valid("param").id, key),
+      );
       if (!result.ok) return c.json({ error: result.error }, result.error === "import-not-found" ? 404 : 409);
       return c.json({
         import_id: result.value.importId,
         line_count: result.value.lineCount,
         total: result.value.total,
       });
+    })
+    .post("/imports/:id/discard", zValidator("param", assistantImportParamSchema), async (c) => {
+      const result = await container.perf.measure("chat", () =>
+        container.assistant.discard(c.get("userId"), c.req.valid("param").id),
+      );
+      if (!result.ok) return c.json({ error: result.error }, result.error === "import-not-found" ? 404 : 409);
+      return c.json({ discarded: true });
     });
 }
 
@@ -39,6 +53,8 @@ async function toStatementUpload(form: AssistantMessageForm) {
     bytes: new Uint8Array(await form.file.arrayBuffer()),
     contentType: form.file.type,
     accountId: form.account_id ?? null,
+    cardId: form.card_id ?? null,
+    statementPeriod: form.statement_period ?? null,
   };
 }
 

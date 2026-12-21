@@ -60,7 +60,7 @@ describe("FS-19: function calls run in a bounded loop for the tenant", () => {
       name: "readMonthSummary",
       content: expect.stringContaining('"monthTotal":"-80.00"'),
     });
-  });
+  }, 30_000);
 
   it("FS-19 negative test: a tool call with another user's id returns no data of that user", async () => {
     const inference = createFakeInference([

@@ -8,7 +8,6 @@ interface QuestionTool {
   run(tools: QuestionTools): Promise<unknown>;
 }
 
-// Each call result goes back to the model as text. Anything the model names outside this list has no effect (FS-31).
 export async function runQuestionToolCall(tools: QuestionTools, call: ToolCall): Promise<string> {
   const tool = QUESTION_TOOLS.find((item) => item.name === call.name);
   if (tool === undefined) return JSON.stringify({ error: "unknown-tool" });

@@ -7,9 +7,17 @@ import type { Card } from "@/domains/finance/types/card.types";
 import { statementPeriodFor } from "@/domains/finance/utils/statement-cycle.util";
 
 export interface ProjectionService {
-  // Recomputes and stores the projected balance of one account, with its timestamp (FS-42, FS-45).
   refresh(userId: string, accountId: string): Promise<void>;
+  breakdown(userId: string, accountId: string): Promise<ProjectionBreakdown | null>;
 }
+
+export interface ProjectionBreakdown {
+  realCents: number;
+  cards: { cardId: string; name: string; debtCents: number }[];
+  projectedCents: number;
+}
+
+export type CardDebtReader = (userId: string, card: Card, today: string) => Promise<number>;
 
 interface ProjectionServiceDeps {
   accountsFor: (userId: string) => AccountRepository;
@@ -19,8 +27,6 @@ interface ProjectionServiceDeps {
   clock: Clock;
 }
 
-// Projected = real balance + what the linked cards owe in cycles up to today's open cycle (ADR-035, ADR-036).
-// Cycles after today's are left out, so a later installment is counted once, when its invoice opens.
 export function createProjectionService({
   accountsFor,
   cardsFor,
@@ -28,6 +34,7 @@ export function createProjectionService({
   installmentsFor,
   clock,
 }: ProjectionServiceDeps): ProjectionService {
+  const cardDebtOf = createCardDebtReader({ transactionsFor, installmentsFor });
   return {
     async refresh(userId, accountId) {
       const accounts = accountsFor(userId);
@@ -36,20 +43,37 @@ export function createProjectionService({
 
       let projectedCents = account.actualBalanceCents;
       for (const card of await cardsFor(userId).listByAccount(accountId)) {
-        projectedCents += await cardDebtCents(userId, card, clock.today());
+        projectedCents += await cardDebtOf(userId, card, clock.today());
       }
       await accounts.setProjectedBalance(accountId, projectedCents);
     },
+    async breakdown(userId, accountId) {
+      const account = await accountsFor(userId).findById(accountId);
+      if (account === null) return null;
+      const today = clock.today();
+      const cards = await cardsFor(userId).listByAccount(accountId);
+      const cardDebts = await Promise.all(cards.map((card) => cardDebtOf(userId, card, today)));
+      const cardsCents = cardDebts.reduce((total, debt) => total + debt, 0);
+      return {
+        realCents: account.actualBalanceCents,
+        cards: cards.map((card, index) => ({ cardId: card.id, name: card.name, debtCents: cardDebts[index] ?? 0 })),
+        projectedCents: account.actualBalanceCents + cardsCents,
+      };
+    },
   };
+}
 
-  async function cardDebtCents(userId: string, card: Card, today: string): Promise<number> {
+export function createCardDebtReader({
+  transactionsFor,
+  installmentsFor,
+}: Pick<ProjectionServiceDeps, "transactionsFor" | "installmentsFor">): CardDebtReader {
+  return async (userId, card, today) => {
     const cutoff = statementPeriodFor(today, card.closingDay);
     const purchases = await transactionsFor(userId).sumUnpaidCardCycles(card.id, cutoff);
-    // A pending installment counts only through the invoice it falls into (FS-45).
     const installments = await installmentsFor(userId).listPlannedByCard(card.id);
     const pending = installments
       .filter((installment) => statementPeriodFor(installment.plannedDate, card.closingDay) <= cutoff)
       .reduce((total, installment) => total + installment.amountCents, 0);
     return purchases + pending;
-  }
+  };
 }

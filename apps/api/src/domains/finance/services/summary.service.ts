@@ -1,41 +1,52 @@
 import type { Clock, Result } from "@/shared/types";
+import type { BudgetService } from "@/domains/finance/services/budget.service";
 import type { DashboardService } from "@/domains/finance/services/dashboard.service";
+import { failureReason, runPerUser, type CronRunReport } from "@/domains/finance/services/cron-run.service";
 import type { SummaryRepository } from "@/domains/finance/ports/summary-repository.port";
 import type { FinancialSummary } from "@/domains/finance/types/summary.types";
-import { firstOfMonth } from "@/domains/finance/utils/date.util";
+import { budgetMonthOf } from "@/domains/finance/utils/budget-period.util";
 
 export interface SummaryService {
-  // One summary per user and day, read from the dashboard figures (FS-22). A repeated run changes nothing.
-  generateAll(): Promise<Result<{ generated: number }, "summary-failed">>;
+  generateAll(): Promise<Result<CronRunReport, "summary-failed">>;
   list(userId: string): Promise<FinancialSummary[]>;
 }
 
 interface SummaryServiceDeps {
   ownerIds: () => Promise<string[]>;
   summariesFor: (userId: string) => SummaryRepository;
+  budgets: BudgetService;
   dashboard: DashboardService;
   clock: Clock;
 }
 
-// In-app only (ADR-024): the summary is stored and listed, and no outbound message is sent.
-export function createSummaryService({ ownerIds, summariesFor, dashboard, clock }: SummaryServiceDeps): SummaryService {
+export function createSummaryService({
+  ownerIds,
+  summariesFor,
+  budgets,
+  dashboard,
+  clock,
+}: SummaryServiceDeps): SummaryService {
   return {
     async generateAll() {
+      let userIds: string[];
       try {
-        const userIds = await ownerIds();
-        for (const userId of userIds) await generateFor(userId);
-        return { ok: true, value: { generated: userIds.length } };
+        userIds = await ownerIds();
       } catch (error) {
-        console.error("summary generation failed", error);
+        console.error(
+          JSON.stringify({ message: "summary generation could not list users", reason: failureReason(error) }),
+        );
         return { ok: false, error: "summary-failed" };
       }
+      const report = await runPerUser({ job: "summary generation", userIds, work: generateFor });
+      return { ok: true, value: report };
     },
     list: (userId) => summariesFor(userId).list(),
   };
 
   async function generateFor(userId: string): Promise<void> {
     const summaryDate = clock.today();
-    const competenceMonth = firstOfMonth(summaryDate);
+    const budget = await budgets.get(userId);
+    const competenceMonth = budgetMonthOf(summaryDate, budget.startDay);
     const figures = await dashboard.build(userId, competenceMonth);
     await summariesFor(userId).insertForDay({
       summaryDate,

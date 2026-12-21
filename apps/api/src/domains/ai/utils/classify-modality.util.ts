@@ -10,7 +10,6 @@ export function classifyModality(contentType: string): Result<Modality, "unsuppo
   return { ok: true, value: modality };
 }
 
-// FS-03: audio and image are out of the MVP, so only these two types are accepted.
 const MODALITY_BY_MIME_TYPE: ReadonlyMap<string, Modality> = new Map([
   ["text/plain", "text"],
   ["application/pdf", "pdf"],

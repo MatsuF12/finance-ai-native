@@ -1,5 +1,3 @@
-// The web app reads these declarations from its own program, where `@/*` points at apps/web/src.
-// Rewrite `@/` to relative paths so the API types resolve the same way in every consumer.
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";

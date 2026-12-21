@@ -35,8 +35,8 @@ export interface AssistantReply {
 
 export interface AssistantService {
   ask(userId: string, input: AssistantInput): Promise<Result<AssistantReply, AssistantError>>;
-  // The user's confirmation is the only path to a persisted write (FS-26).
-  confirm(userId: string, importId: string): Promise<Result<ConfirmedWrite, string>>;
+  confirm(userId: string, importId: string, idempotencyKey: string | null): Promise<Result<ConfirmedWrite, string>>;
+  discard(userId: string, importId: string): Promise<Result<null, string>>;
 }
 
 interface AssistantServiceDeps {
@@ -44,9 +44,7 @@ interface AssistantServiceDeps {
   toolsFor: (userId: string) => AssistantTools;
 }
 
-// FS-33: a timeout or 503 is retried twice before the user sees anything.
 export const MAX_INFERENCE_RETRIES = 2;
-// FS-19: the model may call read tools this many times before it must answer in text.
 export const MAX_TOOL_ROUNDS = 3;
 
 export function createAssistantService({ inference, toolsFor }: AssistantServiceDeps): AssistantService {
@@ -56,14 +54,15 @@ export function createAssistantService({ inference, toolsFor }: AssistantService
       if (input.statement === null) return answerQuestion(tools.questions, inference, input.message);
       return summarizeStatement(tools.extraction, inference, input.statement);
     },
-    async confirm(userId, importId) {
-      return toolsFor(userId).extraction.persistConfirmedImport(importId);
+    async confirm(userId, importId, idempotencyKey) {
+      return toolsFor(userId).extraction.persistConfirmedImport(importId, idempotencyKey);
+    },
+    async discard(userId, importId) {
+      return toolsFor(userId).staging.discardImport(importId);
     },
   };
 }
 
-// Extraction context: a PDF with intent to register. It stages the import and asks for a summary. Nothing is persisted.
-// The model gets no tools here: persisting stays with the user's confirmation (FS-26).
 async function summarizeStatement(
   tools: AssistantTools["extraction"],
   inference: InferencePort,
@@ -72,6 +71,7 @@ async function summarizeStatement(
   const staged = await tools.extractStatement(statement);
   if (!staged.ok && staged.error === "account-not-found") return { ok: false, error: { code: "account-not-found" } };
   if (!staged.ok) return { ok: false, error: { code: "statement-rejected", reason: staged.error } };
+  if (staged.value.conflict) return { ok: true, value: { reply: CONFLICT_REPLY, importId: staged.value.importId } };
   const generated = await generateWithRetry(inference, [
     { role: "user", content: buildExtractionPrompt(staged.value) },
   ]);
@@ -80,8 +80,6 @@ async function summarizeStatement(
   return { ok: true, value: { reply: generated.value.text, importId: staged.value.importId } };
 }
 
-// Questions context: plain text. It sees aggregates and the last confirmed write. The model may read through
-// the read tools and gets their results back until it answers in text (FS-19, FS-31).
 async function answerQuestion(
   tools: QuestionTools,
   inference: InferencePort,
@@ -127,7 +125,6 @@ function failureOf(failure: InferenceFailure): AssistantError {
   return { code: "application-failure" };
 }
 
-// Extracted text reaches the model only through the sanitizer (FS-32).
 function buildExtractionPrompt(preview: StatementPreview): string {
   const rows = preview.lines.map((line) => {
     const description = sanitizeExtractedText(line.description).text;
@@ -153,3 +150,5 @@ function buildQuestionPrompt(message: string, month: MonthSummary, lastWrite: Co
 const EXTRACTION_INSTRUCTION =
   "Resuma em português os lançamentos abaixo para confirmação do usuário. Não altere valores nem datas.";
 const QUESTION_INSTRUCTION = "Responda em português, com base apenas nos dados abaixo.";
+const CONFLICT_REPLY =
+  "Já existe um extrato desta conta com o mesmo período. Escolha qual versão manter na tela de revisão da importação.";

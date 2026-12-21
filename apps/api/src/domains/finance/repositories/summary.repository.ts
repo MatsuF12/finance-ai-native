@@ -27,7 +27,6 @@ export function createSummaryRepository(db: Db, userId: string): SummaryReposito
   };
 }
 
-// The daily cron reaches every user, so it needs the user ids without a tenant filter.
 export async function listSummaryOwnerIds(db: Db): Promise<string[]> {
   const rows = z.array(z.object({ id: z.uuid() })).parse(await db.query(OWNER_IDS_SQL));
   return rows.map((row) => row.id);

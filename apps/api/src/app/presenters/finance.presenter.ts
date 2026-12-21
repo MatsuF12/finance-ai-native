@@ -1,11 +1,14 @@
 import {
   formatCentsToDecimal,
   type BudgetSettings,
+  type CardStatement,
   type CategoryBudget,
   type CategoryPosition,
   type Dashboard,
   type FinancialSummary,
   type Installment,
+  type InstallmentPlanGroup,
+  type ReserveMovement,
   type Transaction,
   type Transfer,
 } from "@/domains/finance";
@@ -57,6 +60,43 @@ export function presentInstallment(installment: Installment) {
   };
 }
 
+export function presentCardStatement(statement: CardStatement) {
+  return {
+    period_start: statement.periodStart,
+    closing_date: statement.closingDate,
+    due_date: statement.dueDate,
+    status: statement.status,
+    type: statement.type,
+    purchases_total: formatCentsToDecimal(statement.purchasesCents),
+    purchase_count: statement.purchaseCount,
+    imported_total: statement.importedTotalCents === null ? null : formatCentsToDecimal(statement.importedTotalCents),
+    difference: statement.differenceCents === null ? null : formatCentsToDecimal(statement.differenceCents),
+    paid_at: statement.paidAt,
+    paid_amount: statement.paidCents === null ? null : formatCentsToDecimal(statement.paidCents),
+    payable: statement.payable,
+  };
+}
+
+export function presentInstallmentGroup(group: InstallmentPlanGroup) {
+  return {
+    plan_id: group.planId,
+    description: group.description,
+    count: group.count,
+    total: formatCentsToDecimal(group.totalCents),
+    paid_count: group.paidCount,
+    remaining: formatCentsToDecimal(group.remainingCents),
+    next_due_date: group.nextDueDate,
+    installments: group.installments.map((installment) => ({
+      id: installment.id,
+      number: installment.number,
+      amount: formatCentsToDecimal(installment.amountCents),
+      planned_date: installment.plannedDate,
+      actual_date: installment.actualDate,
+      status: installment.status,
+    })),
+  };
+}
+
 export function presentPeriod(settings: BudgetSettings) {
   return {
     start_day: settings.startDay,
@@ -81,6 +121,8 @@ export function presentDashboard(dashboard: Dashboard) {
     carryover: formatCentsToDecimal(dashboard.carryoverCents),
     commitments_total: formatCentsToDecimal(dashboard.commitmentsCents),
     reserve_balance: formatCentsToDecimal(dashboard.reserveBalanceCents),
+    daily_allowance:
+      dashboard.dailyAllowanceCents === null ? null : formatCentsToDecimal(dashboard.dailyAllowanceCents),
     transactions: dashboard.transactions.map(presentTransaction),
     commitments: dashboard.commitments.map(presentInstallment),
     categories: dashboard.categories.map(presentCategoryPosition),
@@ -99,7 +141,17 @@ export function presentSummary(summary: FinancialSummary) {
   };
 }
 
-function presentCategoryPosition(position: CategoryPosition) {
+export function presentReserveMovement(movement: ReserveMovement) {
+  return {
+    id: movement.id,
+    type: movement.type,
+    period_month: movement.periodMonth,
+    category: movement.category,
+    amount: formatCentsToDecimal(movement.amountCents),
+  };
+}
+
+export function presentCategoryPosition(position: CategoryPosition) {
   return {
     category: position.category,
     limit: formatCentsToDecimal(position.limitCents),

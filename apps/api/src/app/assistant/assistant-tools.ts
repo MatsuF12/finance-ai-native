@@ -16,29 +16,36 @@ interface AssistantToolDeps {
   clock: Clock;
 }
 
-// Tools are built per user, so every call is tenant-scoped by construction (FS-20).
 export function createAssistantTools(deps: AssistantToolDeps): (userId: string) => AssistantTools {
   return (userId) => ({
     extraction: {
-      async extractStatement({ bytes, contentType, accountId }) {
-        // The chat shows the summary before the user confirms, so it extracts right after staging (FS-26).
+      async extractStatement({ bytes, contentType, accountId, cardId, statementPeriod }) {
         const created = await deps.pdfImports.create(userId, {
           bytes,
           contentType,
           accountId,
+          cardId,
+          statementPeriod,
           originalFilename: null,
         });
         if (!created.ok) return created;
+        if (created.value.status === "conflict") return { ok: true, value: toPreview(created.value) };
         const extracted = await deps.pdfImports.extractStaged(userId, created.value.id);
         if (!extracted.ok) return extracted;
         return { ok: true, value: toPreview(extracted.value) };
       },
-      async persistConfirmedImport(importId) {
-        const result = await deps.pdfImports.complete(userId, importId);
+      async persistConfirmedImport(importId, idempotencyKey) {
+        const result = await deps.pdfImports.complete(userId, importId, idempotencyKey);
         if (!result.ok) return result;
-        // Same pairing pass as the UI import route (FS-47).
         await deps.transfers.runFallback(userId);
         return { ok: true, value: toConfirmedWrite(result.value) };
+      },
+    },
+    staging: {
+      async discardImport(importId) {
+        const result = await deps.pdfImports.discard(userId, importId);
+        if (!result.ok) return result;
+        return { ok: true, value: null };
       },
     },
     questions: {
@@ -62,6 +69,7 @@ export function createAssistantTools(deps: AssistantToolDeps): (userId: string) 
 function toPreview(item: PdfImport): StatementPreview {
   return {
     importId: item.id,
+    conflict: item.status === "conflict",
     lines: item.lines.map((line) => ({
       purchaseDate: line.purchaseDate,
       description: line.description,

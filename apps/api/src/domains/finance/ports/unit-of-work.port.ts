@@ -6,7 +6,6 @@ import type { StatementRepository } from "@/domains/finance/ports/statement-repo
 import type { TransactionRepository } from "@/domains/finance/ports/transaction-repository.port";
 import type { TransferRepository } from "@/domains/finance/ports/transfer-repository.port";
 
-// Repositories bound to one database transaction. Writes that must stand together use these.
 export interface TransactionalRepositories {
   transactionsFor(userId: string): TransactionRepository;
   statementsFor(userId: string): StatementRepository;

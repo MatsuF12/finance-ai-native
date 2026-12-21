@@ -1,8 +1,10 @@
+import type { JWTVerifyGetKey } from "jose";
 import { createUserRepository, type UserRepository } from "@/domains/auth";
 import {
   createAccountRepository,
   createAccountService,
   createBudgetCloseService,
+  createCardStatementService,
   createBudgetRepository,
   createBudgetService,
   listBudgetOwnerIds,
@@ -27,6 +29,7 @@ import {
   type BudgetCloseService,
   type BudgetService,
   type CardService,
+  type CardStatementService,
   type DashboardService,
   type InstallmentService,
   type PdfImportService,
@@ -39,14 +42,17 @@ import type { RunInTransaction, TransactionalRepositories } from "@/domains/fina
 import { createAssistantService, type AssistantService, type InferencePort } from "@/domains/ai";
 import { createAssistantTools } from "@/app/assistant/assistant-tools";
 import type { Db } from "@/infra/db";
+import { createPgFailureLimiter, type FailureLimiter } from "@/infra/rate-limit";
 import { createUnpdfExtractSource } from "@/infra/extract";
-import type { Clock, ExtractSource, ObjectStorage } from "@/shared/types";
+import { createPerf, measureDb, measureKeys, measureStorage } from "@/infra/perf";
+import type { Clock, ExtractSource, ObjectStorage, Perf } from "@/shared/types";
 
 export interface Container {
-  jwtSecret: string;
+  jwtKeys: JWTVerifyGetKey;
   users: UserRepository;
   accounts: AccountService;
   cards: CardService;
+  cardStatements: CardStatementService;
   transactions: TransactionService;
   transfers: TransferService;
   pdfImports: PdfImportService;
@@ -58,29 +64,38 @@ export interface Container {
   summaries: SummaryService;
   assistant: AssistantService;
   storage: ObjectStorage;
-  // Sent by the worker cron (ADR-046). Without it, the cron routes refuse every call.
   cronSecret: string | undefined;
+  cronFailures: FailureLimiter;
+  webOrigin: string | undefined;
+  perf: Perf;
 }
 
 interface ContainerOptions {
   db: Db;
-  jwtSecret: string;
+  jwtKeys: JWTVerifyGetKey;
   storage: ObjectStorage;
   clock: Clock;
   inference: InferencePort;
   cronSecret?: string;
+  webOrigin?: string;
   extractSource?: ExtractSource;
+  perf?: Perf;
 }
 
 export function createContainer({
-  db,
-  jwtSecret,
-  storage,
+  db: rawDb,
+  jwtKeys: rawJwtKeys,
+  storage: rawStorage,
   clock,
   inference,
   cronSecret,
+  webOrigin,
   extractSource = createUnpdfExtractSource(),
+  perf = createPerf({ enabled: false }),
 }: ContainerOptions): Container {
+  const db = measureDb(rawDb, perf);
+  const storage = measureStorage(rawStorage, perf);
+  const jwtKeys = measureKeys(rawJwtKeys, perf);
   const accountsFor = (userId: string) => createAccountRepository(db, userId);
   const cardsFor = (userId: string) => createCardRepository(db, userId);
   const installmentsFor = (userId: string) => createInstallmentRepository(db, userId);
@@ -90,6 +105,8 @@ export function createContainer({
   const importsFor = (userId: string) => createPdfImportRepository(db, userId);
   const runInTransaction: RunInTransaction = (work) => db.withTransaction((tx) => work(repositoriesOn(tx)));
   const projection = createProjectionService({ accountsFor, cardsFor, transactionsFor, installmentsFor, clock });
+  const cards = createCardService({ cardsFor, accountsFor, transactionsFor, installmentsFor, projection, clock });
+  const cardStatements = createCardStatementService({ cardsFor, statementsFor, transactionsFor, clock });
   const transactions = createTransactionService({
     transactionsFor,
     cardsFor,
@@ -107,16 +124,19 @@ export function createContainer({
     transactions,
     clock,
   });
-  const dashboard = createDashboardService({ transactions, budgets, installments, clock });
+  const accounts = createAccountService({ repositoryFor: accountsFor, projection });
+  const dashboard = createDashboardService({ transactions, budgets, installments, accounts, clock });
   const summaries = createSummaryService({
     ownerIds: () => listSummaryOwnerIds(db),
     summariesFor: (userId) => createSummaryRepository(db, userId),
+    budgets,
     dashboard,
     clock,
   });
   const pdfImports = createPdfImportService({
     importsFor,
     accountsFor,
+    cardsFor,
     storage,
     extractSource,
     runInTransaction,
@@ -128,10 +148,11 @@ export function createContainer({
   });
 
   return {
-    jwtSecret,
+    jwtKeys,
     users: createUserRepository(db),
-    accounts: createAccountService(accountsFor),
-    cards: createCardService({ cardsFor, accountsFor, projection }),
+    accounts,
+    cards,
+    cardStatements,
     transactions,
     transfers,
     pdfImports,
@@ -151,10 +172,15 @@ export function createContainer({
     summaries,
     storage,
     cronSecret,
+    cronFailures: createPgFailureLimiter(db, { maxFailures: CRON_MAX_FAILURES, windowSeconds: CRON_WINDOW_SECONDS }),
+    webOrigin,
+    perf,
   };
 }
 
-// Repositories that write through one transaction handle, so their writes commit or roll back together.
+const CRON_MAX_FAILURES = 10;
+const CRON_WINDOW_SECONDS = 15 * 60;
+
 function repositoriesOn(scope: Db): TransactionalRepositories {
   return {
     transactionsFor: (userId) => createTransactionRepository(scope, userId),

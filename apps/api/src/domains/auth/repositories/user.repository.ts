@@ -9,5 +9,4 @@ export function createUserRepository(db: Db): UserRepository {
   };
 }
 
-// shortcut: name copies the e-mail until a profile exists; e-mail changes in Supabase are not synced.
 const UPSERT_USER_SQL = `INSERT INTO "user" (id, email, name) VALUES ($1, $2, $2) ON CONFLICT (id) DO NOTHING`;

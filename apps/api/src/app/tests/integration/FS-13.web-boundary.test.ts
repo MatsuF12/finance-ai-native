@@ -56,7 +56,6 @@ async function listSourceFiles(dir: string): Promise<string[]> {
   return nested.flat();
 }
 
-// Static import/export ... from "x", side-effect import "x", and dynamic import("x") or require("x").
 const STATEMENT_PATTERN = /\b(?:import|export)\b([^'";]*?)\bfrom\s*["']([^"']+)["']/g;
 const BARE_PATTERN = /\bimport\s*["']([^"']+)["']|\b(?:import|require)\(\s*["']([^"']+)["']\s*\)/g;
 const ALLOWED_HEADER_PATTERN = /^type\s*\{\s*AppType\s*\}$/;

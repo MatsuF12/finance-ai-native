@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Every table with tenant data. "user" is the identity table itself, so it has no user_id to filter by.
 const TENANT_TABLES = [
   "account",
   "card",
@@ -21,7 +20,6 @@ const TENANT_TABLES = [
   "financial_summary",
 ];
 
-// The cron reads owner ids across tenants (ADR-046). These constants are the only SQL allowed without user_id.
 const CRON_LISTINGS: Record<string, string[]> = {
   "budget.repository.ts": ["OWNER_IDS_SQL"],
   "summary.repository.ts": ["OWNER_IDS_SQL"],
@@ -31,7 +29,6 @@ const DOMAINS_DIR = fileURLToPath(new URL("../../../domains", import.meta.url));
 const SQL_VERB = /\b(SELECT|UPDATE|DELETE|INSERT)\b/;
 const TENANT_TABLE = new RegExp(`\\b(${TENANT_TABLES.join("|")})\\b`);
 const USER_SCOPE = /\buser_id\b/;
-// Matches a template literal, with its name when it is a const declaration.
 const TEMPLATE_LITERAL = /(?:const\s+(\w+)\s*=\s*)?`([^`]*)`/g;
 
 interface SqlString {

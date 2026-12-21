@@ -1,23 +1,25 @@
-import { SignJWT } from "jose";
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import { createPgliteDb, migrate } from "@/infra/db";
 import { createMemoryObjectStorage } from "@/infra/storage";
 import { createApp, createContainer } from "@/app";
 import { createTransferBodySchema } from "@/domains/finance";
-import type { Clock, ExtractSource } from "@/shared/types";
+import type { Clock, ExtractSource, Perf } from "@/shared/types";
 import { createFakeInference, type FakeInference } from "@/app/tests/support/inference.support";
 
-// Every test runs on this day unless it asks for another one (dates before it are past, dates after it are future).
 export const DEFAULT_TODAY = "2026-12-01";
 
-export const TEST_JWT_SECRET = "test-only-secret-with-more-than-32-characters";
+const signingKeys = await generateKeyPair("ES256");
+export const TEST_JWT_KEYS = createLocalJWKSet({ keys: [await exportJWK(signingKeys.publicKey)] });
 export const TEST_CRON_SECRET = "test-only-cron-secret";
+export const TEST_WEB_ORIGIN = "http://localhost:3000";
 export const USER_A = "11111111-1111-4111-8111-111111111111";
 export const USER_B = "22222222-2222-4222-8222-222222222222";
 
 export interface TokenOptions {
   secret?: string;
   audience?: string;
-  expiresInSeconds?: number | null; // null omits exp
+  expiresInSeconds?: number | null;
+  hmacSecret?: string;
 }
 
 export interface FixedClock extends Clock {
@@ -35,7 +37,7 @@ export function createFixedClock(day: string): FixedClock {
 }
 
 export async function createTestApp(
-  options: { today?: string; inference?: FakeInference; extractSource?: ExtractSource } = {},
+  options: { today?: string; inference?: FakeInference; extractSource?: ExtractSource; perf?: Perf } = {},
 ) {
   const db = createPgliteDb();
   await migrate(db);
@@ -44,12 +46,14 @@ export async function createTestApp(
   const inference = options.inference ?? createFakeInference();
   const container = createContainer({
     db,
-    jwtSecret: TEST_JWT_SECRET,
+    jwtKeys: TEST_JWT_KEYS,
     storage,
     clock,
     inference,
     cronSecret: TEST_CRON_SECRET,
+    webOrigin: TEST_WEB_ORIGIN,
     extractSource: options.extractSource,
+    perf: options.perf,
   });
   const app = createApp(container);
   return { app, db, storage, clock, container, inference };
@@ -58,16 +62,15 @@ export async function createTestApp(
 export type TestApp = Awaited<ReturnType<typeof createTestApp>>;
 
 export function signToken(userId: string, email: string, options: TokenOptions = {}) {
-  const { secret = TEST_JWT_SECRET, audience = "authenticated", expiresInSeconds = 3600 } = options;
+  const { hmacSecret, audience = "authenticated", expiresInSeconds = 3600 } = options;
   const now = Math.floor(Date.now() / 1000);
-  const token = new SignJWT({ email })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(userId)
-    .setAudience(audience)
-    .setIssuedAt(now);
+  const token = new SignJWT({ email }).setSubject(userId).setAudience(audience).setIssuedAt(now);
   if (expiresInSeconds !== null) token.setExpirationTime(now + expiresInSeconds);
+  if (hmacSecret !== undefined) {
+    return token.setProtectedHeader({ alg: "HS256" }).sign(new TextEncoder().encode(hmacSecret));
+  }
 
-  return token.sign(new TextEncoder().encode(secret));
+  return token.setProtectedHeader({ alg: "ES256" }).sign(signingKeys.privateKey);
 }
 
 export function tokenFor(userId: string): Promise<string> {
@@ -118,19 +121,15 @@ export async function createAccountFor(testApp: TestApp, userId: string, name = 
   return ((await response.json()) as { id: string }).id;
 }
 
-// Each category budget starts at its creation month. Tests that need earlier months backdate it.
 export async function backdateBudgetStart(testApp: TestApp, userId: string, startMonth: string): Promise<void> {
   await testApp.db.query(`UPDATE category_budget SET start_month = $2 WHERE user_id = $1`, [userId, startMonth]);
 }
 
-// The reserve has no endpoint yet (FS-37 movements are open). Tests set the balance directly.
-// The period call creates the budget row through the API, so the user row and the FK exist.
 export async function setReserveBalance(testApp: TestApp, userId: string, amount: string): Promise<void> {
   await callApi(testApp, userId, "PUT", "/budget/period", { start_day: 1 });
   await testApp.db.query(`UPDATE budget SET reserve_balance = $2 WHERE user_id = $1`, [userId, amount]);
 }
 
-// The worker cron calls this route with the cron secret, not a user token.
 export async function closeBudgets(testApp: TestApp, secret = TEST_CRON_SECRET) {
   return testApp.app.request("/budget/close", { method: "POST", headers: { "x-cron-secret": secret } });
 }
@@ -180,7 +179,6 @@ export function transferLegPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-// Posts a leg through the transfer service (the posting rule that moves the balance), not over HTTP.
 export function transferLegInput(overrides: Record<string, unknown> = {}) {
   return createTransferBodySchema.parse(transferLegPayload(overrides));
 }
@@ -191,7 +189,6 @@ export async function postTransferLeg(testApp: TestApp, userId: string, override
   return result.value;
 }
 
-// Runs the pairing job for one user and returns how many pairs it formed.
 export async function runTransferPairing(testApp: TestApp, userId: string): Promise<number> {
   const response = await callApi(testApp, userId, "POST", "/transfers/pairing");
   return ((await response.json()) as { pairs: number }).pairs;

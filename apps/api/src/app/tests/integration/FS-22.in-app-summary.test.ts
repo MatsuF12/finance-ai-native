@@ -24,7 +24,6 @@ describe("FS-22: in-app financial summary", () => {
   beforeEach(async () => {
     testApp = await createTestApp();
     account = await createAccountFor(testApp, USER_A);
-    // A user row exists once the user has called the API (the cron reaches every user row).
     await callApi(testApp, USER_A, "GET", "/summaries");
     await callApi(testApp, USER_B, "GET", "/summaries");
   });
@@ -41,7 +40,7 @@ describe("FS-22: in-app financial summary", () => {
     const response = await generate();
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ generated: 2 });
+    expect(await response.json()).toEqual({ processed: 2, failed: 0 });
     expect(await listFor(USER_A)).toEqual([
       expect.objectContaining({
         summary_date: "2026-12-01",

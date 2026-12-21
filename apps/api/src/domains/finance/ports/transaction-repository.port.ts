@@ -1,4 +1,6 @@
+import type { CardPurchaseGroup } from "@/domains/finance/utils/daily-allowance.util";
 import type {
+  AccountMovement,
   CategoryDayTotal,
   NewTransaction,
   StatementPaymentInput,
@@ -8,13 +10,14 @@ import type {
 
 export interface TransactionRepository {
   insert(input: NewTransaction | StatementPaymentInput | TransferLegInput): Promise<Transaction>;
-  // A transaction or leg posted from a confirmed PDF line: origin PDF, confidence high (2026-12-11 00:01).
   insertImported(input: NewTransaction | TransferLegInput): Promise<Transaction>;
   listByCompetenceMonth(competenceMonth: string): Promise<Transaction[]>;
+  listByPurchasePeriod(fromDate: string, untilDate: string): Promise<Transaction[]>;
+  sumCardPurchasesThrough(fromDate: string, throughDate: string): Promise<CardPurchaseGroup[]>;
+  listAccountMovements(accountId: string, competenceMonth: string): Promise<AccountMovement[]>;
   findById(id: string): Promise<Transaction | null>;
-  // Purchases dated in [fromDate, untilDate). throughDate, when set, also caps the purchase date.
   sumByCategory(fromDate: string, untilDate: string, throughDate: string | null): Promise<CategoryDayTotal[]>;
   sumCardCycle(cardId: string, periodStart: string): Promise<number>;
-  // Purchases of a card in cycles up to cutoffPeriod that no paid statement covers (FS-45).
+  listCardCycle(cardId: string, periodStart: string): Promise<Transaction[]>;
   sumUnpaidCardCycles(cardId: string, cutoffPeriod: string): Promise<number>;
 }

@@ -1,5 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
-import { jwtVerify } from "jose";
+import { jwtVerify, type JWTVerifyGetKey } from "jose";
 import { userIdentitySchema, type UserIdentity, type UserRepository } from "@/domains/auth";
 
 export interface AuthEnv {
@@ -7,18 +7,16 @@ export interface AuthEnv {
 }
 
 interface AuthDeps {
-  jwtSecret: string;
+  jwtKeys: JWTVerifyGetKey;
   users: UserRepository;
 }
 
-export function createRequireAuth({ jwtSecret, users }: AuthDeps): MiddlewareHandler<AuthEnv> {
-  const key = new TextEncoder().encode(jwtSecret);
-
+export function createRequireAuth({ jwtKeys, users }: AuthDeps): MiddlewareHandler<AuthEnv> {
   return async (c, next) => {
     const token = extractBearerToken(c.req.header("Authorization"));
     if (token === null) return unauthorized(c);
 
-    const identity = await verifyIdentity(token, key);
+    const identity = await verifyIdentity(token, jwtKeys);
     if (identity === null) return unauthorized(c);
 
     await users.upsert(identity);
@@ -32,10 +30,10 @@ function extractBearerToken(header: string | undefined): string | null {
   return match?.[1] ?? null;
 }
 
-async function verifyIdentity(token: string, key: Uint8Array): Promise<UserIdentity | null> {
+async function verifyIdentity(token: string, keys: JWTVerifyGetKey): Promise<UserIdentity | null> {
   try {
-    const { payload } = await jwtVerify(token, key, {
-      algorithms: [JWT_ALGORITHM],
+    const { payload } = await jwtVerify(token, keys, {
+      algorithms: JWT_ALGORITHMS,
       audience: JWT_AUDIENCE,
       requiredClaims: [REQUIRED_CLAIM],
     });
@@ -53,8 +51,6 @@ function unauthorized(c: Context<AuthEnv>) {
   return c.json({ error: "unauthorized" }, 401);
 }
 
-// Supabase signs access tokens with HS256 and sets aud to "authenticated".
-// If Supabase asymmetric signing keys (ES256/RS256) are enabled, verify against JWKS, not this secret.
-const JWT_ALGORITHM = "HS256";
+const JWT_ALGORITHMS = ["ES256", "RS256"];
 const JWT_AUDIENCE = "authenticated";
 const REQUIRED_CLAIM = "exp";

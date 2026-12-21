@@ -1,10 +1,8 @@
 import type { OverrunOrigin } from "@/domains/finance/utils/budget-policy.util";
 import type { Installment } from "@/domains/finance/types/installment.types";
 import type { Transaction } from "@/domains/finance/types/transaction.types";
-import type { CategoryName } from "@/domains/finance/types/category.types";
-
 export interface CategoryPosition {
-  category: CategoryName;
+  category: string;
   limitCents: number;
   carryoverCents: number;
   spentCents: number;
@@ -27,6 +25,7 @@ export interface Dashboard {
   carryoverCents: number;
   commitmentsCents: number;
   reserveBalanceCents: number;
+  dailyAllowanceCents: number | null;
   transactions: Transaction[];
   commitments: Installment[];
   categories: CategoryPosition[];

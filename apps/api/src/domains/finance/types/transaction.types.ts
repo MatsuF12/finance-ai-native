@@ -4,8 +4,6 @@ import { centsField, competenceMonthField, nullableField } from "@/domains/finan
 
 const transactionTypeSchema = z.enum(["normal", "correction", "statement_payment", "transfer"]);
 
-// normal: the user states the direction and the amount is positive; the stored sign follows (FS-11).
-// correction: the amount is signed and keeps the sign that corrects (ADR-008).
 export const createTransactionBodySchema = z
   .object({
     type: z.enum(["normal", "correction"]),
@@ -18,7 +16,6 @@ export const createTransactionBodySchema = z
     amount: centsField(),
     purchase_date: z.iso.date(),
     competence_month: competenceMonthField(),
-    // The client sends the statement period; the service checks it against the card's closing day (FS-29).
     statement_period: nullableField(z.iso.date()),
     card_id: nullableField(z.uuid()),
     account_id: nullableField(z.uuid()),
@@ -42,6 +39,9 @@ export const createTransactionBodySchema = z
     }
     if (body.type === "normal" && body.direction === null) {
       ctx.addIssue({ code: "custom", path: ["direction"], message: "direction is required for a normal transaction" });
+    }
+    if (body.type === "correction" && body.amount === 0) {
+      ctx.addIssue({ code: "custom", path: ["amount"], message: "a correction must not be zero" });
     }
     if (body.type === "normal" && body.amount <= 0) {
       ctx.addIssue({ code: "custom", path: ["amount"], message: "amount must be positive: direction sets the sign" });
@@ -72,6 +72,43 @@ export const createTransactionBodySchema = z
 export const transactionIdParamSchema = z.object({ id: z.uuid() });
 
 export const transactionListQuerySchema = z.object({ competence_month: competenceMonthField() });
+
+export const movementRowSchema = z
+  .object({
+    id: z.uuid(),
+    type: transactionTypeSchema,
+    purchase_date: z.string(),
+    description: z.string(),
+    amount: centsField(),
+    category: categoryNameSchema.nullable(),
+    transfer_id: z.uuid().nullable(),
+    transfer_type: z.enum(["internal", "external"]).nullable(),
+    transfer_status: z.enum(["pending", "matched", "confirmed"]).nullable(),
+    classification_origin: z.enum(["inferred", "manual", "pending"]).nullable(),
+    counterpart_account_id: z.uuid().nullable(),
+    counterpart_account_name: z.string().nullable(),
+  })
+  .transform((row) => ({
+    id: row.id,
+    type: row.type,
+    purchaseDate: row.purchase_date,
+    description: row.description,
+    amountCents: row.amount,
+    category: row.category,
+    transfer:
+      row.transfer_id === null || row.transfer_status === null
+        ? null
+        : {
+            id: row.transfer_id,
+            type: row.transfer_type,
+            status: row.transfer_status,
+            classificationOrigin: row.classification_origin ?? "pending",
+            counterpartAccountId: row.counterpart_account_id,
+            counterpartAccountName: row.counterpart_account_name,
+          },
+  }));
+
+export type AccountMovement = z.output<typeof movementRowSchema>;
 
 export const transactionRowSchema = z
   .object({
@@ -132,7 +169,6 @@ export type TransactionType = z.output<typeof transactionTypeSchema>;
 export type Transaction = z.output<typeof transactionRowSchema>;
 export type CategoryDayTotal = z.output<typeof categoryDayTotalRowSchema>;
 
-// Values from the statement service and the transfer service, not from the HTTP body.
 export interface StatementPaymentInput extends Omit<NewTransaction, "type" | "direction" | "installmentId"> {
   type: "statement_payment";
 }

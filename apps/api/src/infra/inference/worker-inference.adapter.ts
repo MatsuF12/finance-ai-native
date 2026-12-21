@@ -1,18 +1,20 @@
 import { z } from "zod";
 import type { InferenceFailure, InferencePort, InferenceReply } from "@/domains/ai";
-import type { Result } from "@/shared/types";
+import { createPerf } from "@/infra/perf";
+import type { Perf, Result } from "@/shared/types";
 
 export interface WorkerInferenceConfig {
   baseUrl: string | undefined;
   secret: string | undefined;
+  perf?: Perf;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
-// Calls the worker's POST /infer with the shared secret, the same header the worker cron uses.
 export function createWorkerInference({
   baseUrl,
   secret,
+  perf = createPerf({ enabled: false }),
   timeoutMs = DEFAULT_TIMEOUT_MS,
   fetchImpl = fetch,
 }: WorkerInferenceConfig): InferencePort {
@@ -20,13 +22,15 @@ export function createWorkerInference({
     async generate(messages, tools) {
       if (!baseUrl || !secret) return { ok: false, error: "failed" };
       try {
-        const response = await fetchImpl(new URL(INFER_PATH, baseUrl), {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-worker-secret": secret },
-          body: JSON.stringify({ messages, tools }),
-          signal: AbortSignal.timeout(timeoutMs),
+        return await perf.measure("worker", async () => {
+          const response = await fetchImpl(new URL(INFER_PATH, baseUrl), {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-worker-secret": secret, ...requestIdHeader(perf) },
+            body: JSON.stringify({ messages, tools }),
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          return readResponse(response);
         });
-        return await readResponse(response);
       } catch {
         return { ok: false, error: "unavailable" };
       }
@@ -45,6 +49,11 @@ async function readResponse(response: Response): Promise<Result<InferenceReply, 
 function toReply(output: WorkerOutput): InferenceReply {
   if ("toolCalls" in output) return { kind: "tool_calls", toolCalls: output.toolCalls };
   return { kind: "text", text: output.text };
+}
+
+function requestIdHeader(perf: Perf): Record<string, string> {
+  const requestId = perf.requestId();
+  return requestId === undefined ? {} : { "x-request-id": requestId };
 }
 
 const INFER_PATH = "/infer";

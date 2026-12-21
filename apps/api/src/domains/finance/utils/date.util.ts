@@ -4,13 +4,11 @@ interface CalendarDate {
   day: number;
 }
 
-// Input is an ISO date already validated at the HTTP boundary.
 export function parseIsoDate(isoDate: string): CalendarDate {
   const [, year = "", month = "", day = ""] = ISO_DATE.exec(isoDate) ?? [];
   return { year: Number(year), month: Number(month), day: Number(day) };
 }
 
-// The day of a month shifted by `monthOffset`, clamped to that month's last day (30 Feb becomes 28 Feb).
 export function dayOfMonthIn(isoDate: string, monthOffset: number, day: number): string {
   const { year, month } = parseIsoDate(isoDate);
   const index = year * 12 + (month - 1) + monthOffset;
@@ -32,7 +30,6 @@ export function firstOfMonth(isoDate: string): string {
   return dayOfMonthIn(isoDate, 0, 1);
 }
 
-// Whole days from `from` to `to`, so `to` equal to `from` gives 0.
 export function daysBetween(from: string, to: string): number {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
 }

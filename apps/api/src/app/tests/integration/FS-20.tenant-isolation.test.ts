@@ -48,7 +48,7 @@ describe("FS-20: multi-tenant auth from day one", () => {
 
   it("FS-20 negative test: forged, expired and malformed tokens answer 401 on every /accounts route", async () => {
     const forged = await signToken(USER_A, "a@example.com", {
-      secret: "another-secret-with-more-than-32-chars",
+      hmacSecret: "another-secret-with-more-than-32-chars",
     });
     const expired = await signToken(USER_A, "a@example.com", { expiresInSeconds: -60 });
 
@@ -59,6 +59,17 @@ describe("FS-20: multi-tenant auth from day one", () => {
         expect(response.status).toBe(401);
       }
     }
+  });
+
+  it("FS-20 negative test: an HS256 token signed with the former shared secret answers 401", async () => {
+    const token = await signToken(USER_A, "a@example.com", {
+      hmacSecret: "test-only-secret-with-more-than-32-characters",
+    });
+
+    const response = await request(testApp, "GET", "/accounts", token);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "unauthorized" });
   });
 
   it("FS-20 negative test: a valid signature with wrong aud answers 401 on every /accounts route", async () => {

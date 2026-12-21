@@ -12,7 +12,7 @@ import { presentTransaction } from "@/app/presenters/finance.presenter";
 
 export function createTransactionsRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtSecret: container.jwtSecret, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
     .post("/", zValidator("json", createTransactionBodySchema), async (c) => {
       const result = await container.transactions.createTransaction(c.get("userId"), c.req.valid("json"));
       if (!result.ok) return c.json({ error: result.error }, statusOf(result.error));

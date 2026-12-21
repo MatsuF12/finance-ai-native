@@ -19,6 +19,4 @@ export function formatCentsToDecimal(cents: number): string {
   return `${sign}${integerPart}.${fractionPart}`;
 }
 
-// Fits numeric(14,2): at most 12 integer digits and 2 decimals. Dot decimal only; no rounding,
-// so a third decimal is an error instead of a silent change of value.
 const DECIMAL_PATTERN = /^(-?)(\d{1,12})(?:\.(\d{1,2}))?$/;

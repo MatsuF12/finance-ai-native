@@ -1,7 +1,5 @@
 import type { Result } from "@/shared/types";
 
-// quota-exhausted: the free allocation is spent, no retry. unavailable: timeout or 503, retried (FS-33).
-// failed: anything else, including a worker that is not configured.
 export type InferenceFailure = "quota-exhausted" | "unavailable" | "failed";
 
 export interface ToolSpec {
@@ -10,7 +8,6 @@ export interface ToolSpec {
   parameters: Record<string, unknown>;
 }
 
-// arguments is the JSON text the model produced; the caller parses it with Zod (FS-19).
 export interface ToolCall {
   id: string;
   name: string;
