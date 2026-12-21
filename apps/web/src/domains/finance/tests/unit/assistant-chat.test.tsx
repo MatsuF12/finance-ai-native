@@ -11,6 +11,12 @@ describe("AssistantChat", () => {
     expect(markup).toContain("Enviar");
   });
 
+  it("puts the AI icon before the panel title", () => {
+    const markup = renderToStaticMarkup(<AssistantChat token="session-token" variant="panel" />);
+
+    expect(markup).toMatch(/<h2[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>Assistente<\/h2>/);
+  });
+
   it("offers no import confirmation before the assistant answers", () => {
     const markup = renderToStaticMarkup(<AssistantChat token="session-token" />);
 

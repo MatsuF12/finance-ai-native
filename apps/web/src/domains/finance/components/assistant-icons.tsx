@@ -41,10 +41,21 @@ export function CloseIcon() {
   );
 }
 
-export function ChevronIcon({ direction }: { direction: "left" | "right" }) {
+export function PanelIcon({ direction }: { direction: "left" | "right" }) {
   return (
     <Icon>
-      <path d={direction === "right" ? "M9 6l6 6-6 6" : "M15 6l-6 6 6 6"} />
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M15 3v18" />
+      <path d={direction === "right" ? "M6 12h5M9 9.5l2.5 2.5L9 14.5" : "M11 12H6M9 9.5L6.5 12 9 14.5"} />
+    </Icon>
+  );
+}
+
+export function AiSparkIcon() {
+  return (
+    <Icon>
+      <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+      <path d="M19 17l.7 1.8L21.5 19.5l-1.8.7L19 22l-.7-1.8-1.8-.7 1.8-.7z" />
     </Icon>
   );
 }

@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AssistantChat } from "@/domains/finance/components/assistant-chat";
-import { ChevronIcon } from "@/domains/finance/components/assistant-icons";
+import { PanelIcon } from "@/domains/finance/components/assistant-icons";
 import { useAppShell } from "@/shared/ui/app-shell/app-shell-context";
 import { NavIcon } from "@/shared/ui/app-shell/nav-icon";
 import { IconButton } from "@/shared/ui/icon-button";
@@ -80,7 +80,7 @@ export function AssistantLayer({ token }: AssistantLayerProps) {
             label={collapsed ? "Expandir assistente" : "Minimizar assistente"}
             aria-expanded={!collapsed}
             onClick={() => setCollapsed((current) => !current)}
-            icon={<ChevronIcon direction={collapsed ? "left" : "right"} />}
+            icon={<PanelIcon direction={collapsed ? "left" : "right"} />}
             className="cursor-pointer motion-reduce:transition-none"
           />
         </div>

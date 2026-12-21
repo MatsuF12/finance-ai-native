@@ -1,4 +1,4 @@
-import { CloseIcon } from "@/domains/finance/components/assistant-icons";
+import { AiSparkIcon, CloseIcon } from "@/domains/finance/components/assistant-icons";
 import type { AssistantMode } from "@/domains/finance/types/assistant-thread.types";
 import { IconButton } from "@/shared/ui/icon-button";
 import { cn } from "@/shared/utils/cn.util";
@@ -20,7 +20,15 @@ export function AssistantHeader({ variant, mode, onClose, onClear }: AssistantHe
   return (
     <header className="flex flex-col gap-2 border-b border-black/5 pb-3">
       <div className="flex items-center justify-between gap-2">
-        <Heading className="font-headline text-lg font-semibold">Assistente</Heading>
+        <Heading
+          className={cn(
+            "inline-flex items-center gap-2",
+            variant === "page" ? "page-title" : "font-headline text-lg font-semibold",
+          )}
+        >
+          <AiSparkIcon />
+          Assistente
+        </Heading>
         <div className="flex items-center gap-1">
           <button
             type="button"
