@@ -9,6 +9,7 @@ const PRODUCTION = {
   apiUrl: "https://api-backoffice.example.com",
   supabaseUrl: "https://project.supabase.co",
   production: true,
+  nonce: "c2VjcmV0LW5vbmNl",
 };
 
 function headerValue(
@@ -27,6 +28,19 @@ describe("security headers", () => {
     expect(csp).toContain("connect-src 'self' https://api-backoffice.example.com https://project.supabase.co");
     expect(csp).toContain("object-src 'none'");
     expect(csp).not.toContain("'unsafe-eval'");
+  });
+
+  it("allows inline scripts only with the request nonce, never unsafe-inline", () => {
+    const csp = buildContentSecurityPolicy(PRODUCTION);
+
+    expect(csp).toContain("script-src 'self' 'nonce-c2VjcmV0LW5vbmNl';");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
+
+  it("keeps the CSP out of the static headers, since it needs a per-request nonce", () => {
+    const rules = buildSecurityHeaderRules(PRODUCTION);
+
+    expect(headerValue(rules, "Content-Security-Policy")).toBeUndefined();
   });
 
   it("allows eval only in development, for the Next.js dev tools", () => {

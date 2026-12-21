@@ -9,11 +9,14 @@ export interface SecurityHeaderOptions {
   production: boolean;
 }
 
+export interface ContentSecurityPolicyOptions extends SecurityHeaderOptions {
+  nonce: string;
+}
+
 export const NO_STORE_SOURCE = "/:path((?!_next/static|_next/image|favicon\\.ico).*)";
 
-export function buildSecurityHeaderRules({ apiUrl, supabaseUrl, production }: SecurityHeaderOptions): HeaderRule[] {
+export function buildSecurityHeaderRules({ production }: Pick<SecurityHeaderOptions, "production">): HeaderRule[] {
   const security = [
-    { key: "Content-Security-Policy", value: buildContentSecurityPolicy({ apiUrl, supabaseUrl, production }) },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -27,9 +30,14 @@ export function buildSecurityHeaderRules({ apiUrl, supabaseUrl, production }: Se
   ];
 }
 
-export function buildContentSecurityPolicy({ apiUrl, supabaseUrl, production }: SecurityHeaderOptions): string {
+export function buildContentSecurityPolicy({
+  apiUrl,
+  supabaseUrl,
+  production,
+  nonce,
+}: ContentSecurityPolicyOptions): string {
   const connect = ["'self'", ...[apiUrl, supabaseUrl].filter((value): value is string => Boolean(value)).map(originOf)];
-  const scripts = ["'self'", "'unsafe-inline'", ...(production ? [] : ["'unsafe-eval'"])];
+  const scripts = ["'self'", `'nonce-${nonce}'`, ...(production ? [] : ["'unsafe-eval'"])];
   return [
     "default-src 'self'",
     `script-src ${scripts.join(" ")}`,

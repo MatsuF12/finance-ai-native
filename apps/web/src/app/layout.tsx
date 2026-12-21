@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
@@ -12,7 +13,8 @@ export const metadata: Metadata = {
   title: "Finance AI-Native",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  await connection();
   return (
     <html lang="pt-BR" className={`${inter.variable} ${jakarta.variable}`}>
       <body>{children}</body>
