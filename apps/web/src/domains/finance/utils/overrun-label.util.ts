@@ -1,4 +1,3 @@
-// Where an overrun's money came from. The label always states the source (FS-37: never silent).
 export function overrunLabel(
   origin: "none" | "reserve" | "reserve_awaiting_confirmation" | "main_balance",
 ): string | null {

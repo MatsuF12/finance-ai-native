@@ -5,11 +5,10 @@ interface SummaryListProps {
   items: SummaryItem[];
 }
 
-// Read only. Each row is one daily summary already stored by the API.
 export function SummaryList({ items }: SummaryListProps) {
   return (
     <section aria-labelledby="summary-title">
-      <h2 id="summary-title">Resumos</h2>
+      <h3 id="summary-title">Resumos</h3>
       {items.length === 0 ? <p>Nenhum resumo ainda.</p> : null}
       <ul>
         {items.map((item) => (

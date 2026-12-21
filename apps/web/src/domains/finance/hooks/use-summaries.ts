@@ -4,7 +4,6 @@ import { API_URL } from "@/shared/config/app.config";
 import type { RemoteState } from "@/shared/types";
 import type { SummaryItem } from "@/domains/finance/types/finance-api.types";
 
-// In-app list only (FS-22): the summaries are read here, never sent anywhere else.
 export function useSummaries(token: string | null): RemoteState<SummaryItem[]> {
   const [state, setState] = useState<RemoteState<SummaryItem[]>>({ status: "loading" });
 
@@ -21,7 +20,6 @@ export function useSummaries(token: string | null): RemoteState<SummaryItem[]> {
   return state;
 }
 
-// Without a session the API is not called at all.
 export async function fetchSummaries(
   token: string | null,
   client = createApiClient(API_URL),

@@ -1,6 +1,13 @@
+export { AccountDetailScreen } from "@/domains/finance/components/account-detail-screen";
 export { AccountsScreen } from "@/domains/finance/components/accounts-screen";
 export { AssistantChat } from "@/domains/finance/components/assistant-chat";
+export { AssistantLayer } from "@/domains/finance/components/assistant-layer";
+export { BudgetScreen } from "@/domains/finance/components/budget-screen";
+export { CardDetailScreen } from "@/domains/finance/components/card-detail-screen";
 export { CardsScreen } from "@/domains/finance/components/cards-screen";
 export { DashboardScreen } from "@/domains/finance/components/dashboard-screen";
+export { ImportReviewScreen } from "@/domains/finance/components/import-review-screen";
 export { ImportsScreen } from "@/domains/finance/components/imports-screen";
+export { TransactionsScreen } from "@/domains/finance/components/transactions-screen";
+export { TransfersScreen } from "@/domains/finance/components/transfers-screen";
 export { currentCompetenceMonth } from "@/domains/finance/utils/month.util";

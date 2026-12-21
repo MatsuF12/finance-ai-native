@@ -1,56 +1,20 @@
-import { useState } from "react";
 import type { InferRequestType } from "hono/client";
 import { createApiClient } from "@/infra/api-client";
 import { API_URL } from "@/shared/config/app.config";
+import type {
+  AssistantAnswer,
+  AssistantFailure,
+  AssistantFailureKind,
+  AssistantOutcome,
+  AssistantQuestion,
+} from "@/domains/finance/types/assistant-thread.types";
 
-// The API build types File as Node's buffer.File. The browser File is the same upload at runtime.
 type AssistantFile = InferRequestType<
   ReturnType<typeof createApiClient>["assistant"]["messages"]["$post"]
 >["form"]["file"];
 
-export interface AssistantQuestion {
-  message: string;
-  file: File | null;
-  accountId: string | null;
-}
-
-export interface AssistantAnswer {
-  reply: string;
-  importId: string | null;
-}
-
-export type AssistantOutcome = { ok: true; value: AssistantAnswer } | { ok: false; message: string };
 export type ConfirmOutcome = { ok: true; message: string } | { ok: false; message: string };
 
-export function useAssistant(token: string | null) {
-  const [answer, setAnswer] = useState<AssistantAnswer | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  async function ask(question: AssistantQuestion) {
-    setPending(true);
-    const outcome = await askAssistant(question, token);
-    setPending(false);
-    if (!outcome.ok) {
-      setMessage(outcome.message);
-      return;
-    }
-    setMessage(null);
-    setAnswer(outcome.value);
-  }
-
-  async function confirm(importId: string) {
-    setPending(true);
-    const outcome = await confirmAssistantImport(importId, token);
-    setPending(false);
-    setMessage(outcome.message);
-    if (outcome.ok) setAnswer((current) => (current === null ? null : { ...current, importId: null }));
-  }
-
-  return { answer, message, pending, ask, confirm };
-}
-
-// A PDF needs the account it is dropped on (FS-48). The API never guesses the bank from the file.
 export async function askAssistant(
   question: AssistantQuestion,
   token: string | null,
@@ -70,15 +34,17 @@ export async function askAssistant(
           message: question.message,
           file: question.file === null ? undefined : (question.file as unknown as AssistantFile),
           account_id: question.accountId ?? undefined,
+          card_id: question.cardId ?? undefined,
+          statement_period: question.statementPeriod ?? undefined,
         },
       },
       { headers: { Authorization: `Bearer ${token}` } },
     );
-    if (!response.ok) return { ok: false, message: "Não consegui processar sua mensagem." };
+    if (!response.ok) return failureOf(response.status);
     const body = (await response.json()) as { reply: string; import_id: string | null };
-    return { ok: true, value: { reply: body.reply, importId: body.import_id } };
+    return { ok: true, value: { reply: body.reply, importId: body.import_id } satisfies AssistantAnswer };
   } catch {
-    return { ok: false, message: "Não consegui processar sua mensagem." };
+    return failureOf(NETWORK_FAILURE);
   }
 }
 
@@ -91,8 +57,9 @@ export async function confirmAssistantImport(
   try {
     const response = await client.assistant.imports[":id"].confirm.$post(
       { param: { id: importId } },
-      { headers: { Authorization: `Bearer ${token}` } },
+      { headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": crypto.randomUUID() } },
     );
+    if (response.status === 409) return { ok: false, message: REVIEW_FIRST_MESSAGE };
     if (!response.ok) return { ok: false, message: "Não foi possível confirmar a importação." };
     const body = (await response.json()) as { line_count: number };
     return { ok: true, message: `${body.line_count} lançamento(s) confirmado(s).` };
@@ -100,3 +67,46 @@ export async function confirmAssistantImport(
     return { ok: false, message: "Não foi possível confirmar a importação." };
   }
 }
+
+export async function discardAssistantImport(
+  importId: string,
+  token: string | null,
+  client = createApiClient(API_URL),
+): Promise<ConfirmOutcome> {
+  if (token === null) return { ok: false, message: "Entre para descartar a importação." };
+  try {
+    const response = await client.assistant.imports[":id"].discard.$post(
+      { param: { id: importId } },
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (!response.ok) return { ok: false, message: "Não foi possível descartar a importação." };
+    return { ok: true, message: "Importação descartada." };
+  } catch {
+    return { ok: false, message: "Não foi possível descartar a importação." };
+  }
+}
+
+const REVIEW_FIRST_MESSAGE = "Esta importação precisa ser resolvida na revisão antes de salvar.";
+
+const NETWORK_FAILURE = 0;
+
+function failureOf(status: number): AssistantFailure {
+  const kind = kindOf(status);
+  return { ok: false, kind, message: FAILURE_MESSAGES[kind] };
+}
+
+function kindOf(status: number): AssistantFailureKind {
+  if (status === NETWORK_FAILURE || status === 408 || status === 503 || status === 504) return "transient";
+  if (status === 429) return "quota";
+  if (status === 404) return "account";
+  if (status === 422) return "rejected";
+  return "application";
+}
+
+const FAILURE_MESSAGES: Record<AssistantFailureKind, string> = {
+  transient: "A IA não respondeu. Tente novamente.",
+  quota: "Seu limite de uso da IA foi atingido. Tente mais tarde.",
+  application: "Algo deu errado. Entre em contato com a administração.",
+  account: "Conta não encontrada. Escolha outra conta.",
+  rejected: "Não consegui ler o extrato.",
+};

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createApiClient } from "@/infra/api-client";
 import { API_URL } from "@/shared/config/app.config";
 import type { RemoteState } from "@/shared/types";
 import type { DashboardBody } from "@/domains/finance/types/finance-api.types";
 
-export function useDashboard(competenceMonth: string, token: string | null): RemoteState<DashboardBody> {
+export function useDashboard(competenceMonth: string, token: string | null) {
+  const [revision, setRevision] = useState(0);
   const [state, setState] = useState<RemoteState<DashboardBody>>({ status: "loading" });
 
   useEffect(() => {
@@ -15,12 +16,13 @@ export function useDashboard(competenceMonth: string, token: string | null): Rem
     return () => {
       active = false;
     };
-  }, [competenceMonth, token]);
+  }, [competenceMonth, token, revision]);
 
-  return state;
+  const reload = useCallback(() => setRevision((current) => current + 1), []);
+
+  return { state, reload };
 }
 
-// Without a session the API is not called at all.
 export async function fetchDashboard(
   competenceMonth: string,
   token: string | null,

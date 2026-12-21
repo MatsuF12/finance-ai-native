@@ -26,6 +26,6 @@ describe("useDashboard", () => {
 });
 
 function DashboardProbe({ token }: { token: string | null }) {
-  const state = useDashboard("2026-12-01", token);
+  const { state } = useDashboard("2026-12-01", token);
   return <p>{state.status}</p>;
 }
