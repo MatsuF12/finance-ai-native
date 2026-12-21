@@ -33,7 +33,7 @@ describe("FS-10: transaction import via PDF statements", () => {
     expect(uploaded.status).toBe(201);
     const { id } = (await uploaded.json()) as { id: string };
     const [body] = (await (await confirmBatch(testApp, USER_A, [id])).json()) as BatchedImport[];
-    expect(body).toMatchObject({ status: "under_review", statement_total: "-192.50", extraction_error: null });
+    expect(body).toMatchObject({ status: "under_review", statement_total: "-192.50" });
     expect(body?.lines).toHaveLength(2);
     expect(await testApp.db.query("SELECT DISTINCT origin, confidence_level FROM pdf_import_line")).toEqual([
       { origin: "PDF", confidence_level: "high" },
@@ -55,10 +55,14 @@ describe("FS-10: transaction import via PDF statements", () => {
     const uploaded = await uploadFile(testApp, USER_A, buildNoTextLayerPdf(), "application/pdf");
     const { id } = (await uploaded.json()) as { id: string };
 
-    const [body] = (await (await confirmBatch(testApp, USER_A, [id])).json()) as BatchedImport[];
+    const batch = await confirmBatch(testApp, USER_A, [id]);
 
     expect(uploaded.status).toBe(201);
-    expect(body).toMatchObject({ status: "failed", extraction_error: "no-text-layer" });
+    expect(batch.status).toBe(422);
+    expect(await batch.json()).toMatchObject({
+      error: "extraction-failed",
+      results: [{ id, status: "failed", failure_code: "no-text-layer" }],
+    });
     expect(await countRows(testApp, "pdf_import_line")).toBe(0);
   });
 
@@ -66,9 +70,10 @@ describe("FS-10: transaction import via PDF statements", () => {
     const uploaded = await uploadFile(testApp, USER_A, new TextEncoder().encode("not a pdf"), "application/pdf");
     const { id } = (await uploaded.json()) as { id: string };
 
-    const [body] = (await (await confirmBatch(testApp, USER_A, [id])).json()) as BatchedImport[];
+    const batch = await confirmBatch(testApp, USER_A, [id]);
 
-    expect(body).toMatchObject({ status: "failed", extraction_error: "unreadable-pdf" });
+    expect(batch.status).toBe(422);
+    expect(await batch.json()).toMatchObject({ results: [{ status: "failed", failure_code: "unreadable-pdf" }] });
   });
 
   it.each([

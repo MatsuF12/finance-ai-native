@@ -92,11 +92,12 @@ describe("FS-47: multiple PDF import, isolated extraction, pairing in the fallba
 
   it("FS-48 negative test: an import without account never posts a line to the account its text names", async () => {
     const savings = await createAccountFor(testApp, USER_A, "Poupanca");
-    // The upload route and the chat both require an account (FS-48), so this import is built without one.
     const created = await testApp.container.pdfImports.create(USER_A, {
       contentType: "application/pdf",
       bytes: buildStatementPdf(["05/11/2026 PIX POUPANCA -42,50", "Total da fatura -42,50"]),
       accountId: null,
+      cardId: null,
+      statementPeriod: null,
       originalFilename: null,
     });
     if (!created.ok) throw new Error(created.error);
@@ -153,13 +154,11 @@ describe("FS-47: multiple PDF import, isolated extraction, pairing in the fallba
     return ((await response.json()) as { id: string }).id;
   }
 
-  // The batch confirmation only puts the import in review. Saving it is what posts the legs (FS-27).
   async function complete(importId: string) {
     await confirmBatch(testApp, USER_A, [importId]);
     return callApi(testApp, USER_A, "POST", `/imports/${importId}/complete`);
   }
 
-  // The user confirms the counterpart of every line in review, then saves (decision 2026-12-14 15:05).
   async function confirmAndComplete(importId: string, counterpartAccountId: string) {
     const [batched] = (await (await confirmBatch(testApp, USER_A, [importId])).json()) as BatchedImport[];
     for (const line of batched?.lines ?? []) {

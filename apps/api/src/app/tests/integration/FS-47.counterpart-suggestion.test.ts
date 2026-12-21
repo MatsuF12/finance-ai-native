@@ -115,7 +115,6 @@ describe("FS-47: counterpart suggested by the name in a PDF line (decision 2026-
     expect(line?.counterpart_status).toBe("none");
   });
 
-  // The batch confirmation puts the upload in review. The lines carry the suggestion from the extraction.
   async function stagedImportOf(lines: readonly string[], accountId: string): Promise<string> {
     const uploaded = (await (await uploadStatement(testApp, USER_A, lines, accountId)).json()) as { id: string };
     await confirmBatch(testApp, USER_A, [uploaded.id]);

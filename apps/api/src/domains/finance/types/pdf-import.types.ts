@@ -6,28 +6,38 @@ import type { ConfidenceLevel } from "@/shared/types";
 export const importIdParamSchema = z.object({ id: z.uuid() });
 export const importLineParamSchema = z.object({ id: z.uuid(), lineId: z.uuid() });
 export const categoryBodySchema = z.object({ category: categoryNameSchema });
-// A file goes to the account it is dropped on (FS-48).
-export const uploadFormSchema = z.object({ file: z.instanceof(File), account_id: z.uuid() });
+export const statementPeriodSchema = z.iso.date();
+export const uploadFormSchema = z
+  .object({
+    file: z.instanceof(File),
+    account_id: z.uuid(),
+    card_id: z.uuid().optional(),
+    statement_period: statementPeriodSchema.optional(),
+  })
+  .refine((form) => (form.card_id === undefined) === (form.statement_period === undefined), {
+    message: "card_id and statement_period go together",
+  });
 
 export const MAX_FILENAME_LENGTH = 255;
-// Keeps the name the user chose, without folders: a path in the name is reduced to its last part.
 export const originalFilenameSchema = z
   .string()
   .transform((name) => (name.split(/[\\/]/).at(-1) ?? "").trim().slice(0, MAX_FILENAME_LENGTH))
   .pipe(z.string().min(1));
 
-// Extraction runs only for the imports of one batch confirmation (FS-48).
 export const batchConfirmBodySchema = z.object({ import_ids: z.array(z.uuid()).min(1) });
-// The user confirms the counterpart by naming one of their own accounts (decision 2026-12-14 15:05).
 export const counterpartBodySchema = z.object({ counterpart_account_id: z.uuid() });
+export const conflictBodySchema = z.object({ resolution: z.enum(["keep_existing", "replace"]) });
+export const idempotencyKeySchema = z.string().min(8).max(64);
 
 export const importStatusSchema = z.enum([
   "processing",
   "staged",
   "audit_pending",
   "under_review",
+  "conflict",
   "confirmed",
   "failed",
+  "discarded",
 ]);
 export type ImportStatus = z.output<typeof importStatusSchema>;
 
@@ -35,8 +45,13 @@ export const pdfImportRowSchema = z
   .object({
     id: z.uuid(),
     account_id: z.uuid().nullable(),
+    card_id: z.uuid().nullable(),
     status: importStatusSchema,
+    failure_code: z.string().nullable(),
+    failure_message: z.string().nullable(),
     statement_total: centsField().nullable(),
+    period_start: z.string().nullable(),
+    period_end: z.string().nullable(),
     r2_key: z.string(),
     original_filename: z.string().nullable(),
     byte_size: z.number().int().nullable(),
@@ -46,14 +61,32 @@ export const pdfImportRowSchema = z
   .transform((row) => ({
     id: row.id,
     accountId: row.account_id,
+    cardId: row.card_id,
     status: row.status,
+    failureCode: row.failure_code,
+    failureMessage: row.failure_message,
     statementTotalCents: row.statement_total,
+    periodStart: row.period_start,
+    periodEnd: row.period_end,
     r2Key: row.r2_key,
     originalFilename: row.original_filename,
     byteSize: row.byte_size,
     contentType: row.content_type,
     createdAt: row.created_at,
   }));
+
+export const confirmationStatusSchema = z.enum(["processing", "confirmed", "failed"]);
+export type ConfirmationStatus = z.output<typeof confirmationStatusSchema>;
+
+export interface ImportConfirmation {
+  pdfImportId: string;
+  status: ConfirmationStatus;
+}
+
+export interface StatementPeriod {
+  start: string;
+  end: string;
+}
 
 export const counterpartStatusSchema = z.enum(["suggested", "confirmed", "none"]);
 export type CounterpartStatus = z.output<typeof counterpartStatusSchema>;
@@ -104,7 +137,6 @@ export interface NewPdfImportLine {
   counterpartStatus: CounterpartStatus;
 }
 
-// One row per user confirmation (ADR-019). The suggestion stays on the line until then.
 export interface NewCategoryHistory {
   suggestedCategory: CategoryName | null;
   finalCategory: CategoryName;

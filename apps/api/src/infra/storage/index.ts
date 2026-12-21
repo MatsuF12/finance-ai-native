@@ -9,7 +9,6 @@ export interface R2Settings extends R2Credentials {
   bucket: string;
 }
 
-// Without R2 settings, objects stay in memory. loadConfig refuses that in production.
 export function selectObjectStorage(r2: R2Settings | undefined): ObjectStorage {
   if (r2 === undefined) return createMemoryObjectStorage();
   return createR2ObjectStorage({ client: createR2Client(r2), bucket: r2.bucket });

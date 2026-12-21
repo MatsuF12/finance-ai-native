@@ -32,7 +32,7 @@ describe("FS-33: inference error handling", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ reply: "Resumo do modelo." });
     expect(inference.prompts).toHaveLength(2);
-  }, 20_000); // the first PGlite boot of the file can pass 5 s on this machine
+  }, 20_000);
 
   it("retries a second time when the second call also times out", async () => {
     const inference = createFakeInference([TRANSIENT, TRANSIENT]);

@@ -138,7 +138,8 @@ describe("FS-04: budget carryover in MVP scope", () => {
       `SELECT count(*)::int AS n FROM reserve_movement WHERE type = 'surplus_inflow'`,
     );
 
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ processed: 0, failed: 1 });
     expect(Number(movements?.n)).toBe(0);
   });
 
@@ -150,7 +151,6 @@ describe("FS-04: budget carryover in MVP scope", () => {
     await closeBudgets(testApp);
     const december = await dashboardFor(testApp, USER_A, "2026-12-01");
 
-    // Only November's unspent R$ 500,00 carries. October's R$ 300,00 is in the reserve.
     expect(categoryOf(december, "food").carryover).toBe("500.00");
     expect(december.reserve_balance).toBe("300.00");
   });

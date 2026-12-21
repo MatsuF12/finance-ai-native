@@ -11,7 +11,6 @@ import { firstOfMonth } from "@/domains/finance/utils/date.util";
 export interface StatementPaymentRequest {
   cardId: string;
   periodStart: string;
-  // The account that pays. Null when the request names none and the card has no linked account (FS-41).
   accountId: string | null;
   paidAt: string;
 }
@@ -31,8 +30,6 @@ interface StatementServiceDeps {
   projection: ProjectionService;
 }
 
-// Paying a statement posts one outflow on the payment date. The purchases keep their own purchase dates,
-// so the same purchase never counts twice (FS-29).
 export function createStatementService({
   transactionsFor,
   statementsFor,
@@ -55,7 +52,6 @@ export function createStatementService({
       const totalCents = await transactionsFor(userId).sumCardCycle(request.cardId, request.periodStart);
       if (totalCents >= 0) return { ok: false, error: "nothing-to-pay" };
 
-      // The payment and the statement row are written together, or not at all.
       const payerId = request.accountId ?? card.accountId;
       const payment = await runInTransaction(async (repositories) => {
         const created = await repositories.transactionsFor(userId).insert({
@@ -84,7 +80,6 @@ export function createStatementService({
         return created;
       });
       if (payerId !== null) await projection.refresh(userId, payerId);
-      // The linked account counts the card in its projection, so it must drop the paid cycle too (FS-45).
       if (card.accountId !== null && card.accountId !== payerId) await projection.refresh(userId, card.accountId);
       return { ok: true, value: payment };
     },

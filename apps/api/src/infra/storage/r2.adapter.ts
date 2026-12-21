@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 
 export interface R2Credentials {
   accountId: string;
@@ -14,7 +14,6 @@ export function createR2Client(
     region: "auto",
     endpoint: `https://${credentials.accountId}.r2.cloudflarestorage.com`,
     credentials: { accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey },
-    // R2 rejects the default CRC checksums added by newer SDK versions unless they are required.
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
     ...extra,
@@ -34,6 +33,9 @@ export function createR2ObjectStorage({ client, bucket }: { client: S3Client; bu
         if (isNoSuchKey(error)) return null;
         throw error;
       }
+    },
+    async delete(key: string): Promise<void> {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
   };
 }

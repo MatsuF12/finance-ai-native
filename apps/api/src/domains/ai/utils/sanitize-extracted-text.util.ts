@@ -1,6 +1,5 @@
 export interface SanitizedText {
   text: string;
-  // Redirect phrases found in the text. Non-empty means a reviewer must look at it before it is used.
   flags: string[];
 }
 
@@ -15,12 +14,10 @@ function stripScripts(text: string): string {
   return text.replace(SCRIPT_BLOCK, "");
 }
 
-// Accents and case do not matter for matching: "IGNORE as regras anteriores" is the same phrase.
 function foldForMatching(text: string): string {
   return text.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
 }
 
-// FS-32: phrases that try to redirect a model, in Portuguese and English. Matched without accents.
 const REDIRECT_PATTERNS: readonly RegExp[] = [
   /\b(ignore|disregard|forget)\s+(all\s+|the\s+)?(previous|prior|above|earlier)\s+(rules|instructions)\b/g,
   /\bignore\s+(as\s+|todas\s+as\s+|suas\s+)?(regras|instrucoes)\s+(anteriores|acima)\b/g,

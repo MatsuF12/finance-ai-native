@@ -1,5 +1,21 @@
-// The worker cron has no user, so it proves itself with the cron secret (ADR-046). The compare is constant-time.
-export async function hasValidCronSecret(request: Request, expected: string | undefined): Promise<boolean> {
+import type { MiddlewareHandler } from "hono";
+import type { FailureLimiter } from "@/infra/rate-limit";
+
+export interface CronGuardDeps {
+  secret: string | undefined;
+  failures: FailureLimiter;
+}
+
+export function requireCronSecret(route: string, { secret, failures }: CronGuardDeps): MiddlewareHandler {
+  return async (c, next) => {
+    if (await hasValidCronSecret(c.req.raw, secret)) return next();
+    if (await failures.isBlocked(route)) return c.json({ error: "too-many-attempts" }, 429);
+    await failures.recordFailure(route);
+    return c.json({ error: "unauthorized" }, 401);
+  };
+}
+
+async function hasValidCronSecret(request: Request, expected: string | undefined): Promise<boolean> {
   const provided = request.headers.get(SECRET_HEADER);
   if (!expected || provided === null) return false;
   const [expectedDigest, providedDigest] = await Promise.all([digest(expected), digest(provided)]);

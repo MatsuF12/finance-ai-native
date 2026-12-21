@@ -7,7 +7,12 @@ import {
   USER_A,
   type TestApp,
 } from "@/app/tests/support/test-app.support";
-import { buildStatementPdf, stageAndConfirm, type BatchedImport } from "@/app/tests/support/statement-pdf.support";
+import {
+  buildStatementPdf,
+  stageAndConfirm,
+  stageFailing,
+  type BatchedImport,
+} from "@/app/tests/support/statement-pdf.support";
 
 describe("FS-38: text-layer extraction and statement audit", () => {
   let testApp: TestApp;
@@ -50,12 +55,13 @@ describe("FS-38: text-layer extraction and statement audit", () => {
   });
 
   it("FS-38 negative test: a line with no account blocks completion, goes back to review, and writes no transaction", async () => {
-    // The first account call creates the user row that the import's foreign key needs.
     await createAccountFor(testApp, USER_A, "Corrente");
     const created = await testApp.container.pdfImports.create(USER_A, {
       contentType: "application/pdf",
       bytes: buildStatementPdf(["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]),
       accountId: null,
+      cardId: null,
+      statementPeriod: null,
       originalFilename: null,
     });
     if (!created.ok) throw new Error(created.error);
@@ -63,7 +69,7 @@ describe("FS-38: text-layer extraction and statement audit", () => {
     const batch = await testApp.container.pdfImports.confirmBatch(USER_A, [created.value.id]);
 
     expect(batch.ok && batch.value[0]?.import.status).toBe("under_review");
-    expect(await testApp.container.pdfImports.complete(USER_A, created.value.id)).toMatchObject({
+    expect(await testApp.container.pdfImports.complete(USER_A, created.value.id, null)).toMatchObject({
       ok: false,
       error: "review-pending",
     });
@@ -85,9 +91,10 @@ describe("FS-38: text-layer extraction and statement audit", () => {
   });
 
   it("FS-38 negative test: an impossible calendar date fails the whole import, nothing is staged", async () => {
-    const body = await importJson(["31/02/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]);
+    const batch = await stageFailing(testApp, USER_A, ["31/02/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"]);
 
-    expect(body).toMatchObject({ status: "failed", extraction_error: "invalid-statement-line" });
+    expect(batch.status).toBe(422);
+    expect(batch.body.results).toMatchObject([{ status: "failed", failure_code: "invalid-statement-line" }]);
     expect(await testApp.db.query("SELECT status FROM pdf_import")).toEqual([{ status: "failed" }]);
     expect(await countRows(testApp, "pdf_import_line")).toBe(0);
   });

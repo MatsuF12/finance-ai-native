@@ -27,6 +27,7 @@ describe("FS-15: object storage for imported PDFs from day one", () => {
     const failing: ObjectStorage = {
       put: () => Promise.reject(new Error("R2 unavailable")),
       get: () => Promise.resolve(null),
+      delete: () => Promise.resolve(),
     };
 
     await expect(storeOriginalPdf(failing, USER_A, PDF_BYTES)).rejects.toThrow("R2 unavailable");

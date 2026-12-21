@@ -1,3 +1,5 @@
+import type { CycleRow } from "@/domains/finance/types/card-statement.types";
+
 export interface PaidStatementInput {
   cardId: string;
   periodStart: string;
@@ -7,7 +9,7 @@ export interface PaidStatementInput {
 }
 
 export interface StatementRepository {
-  // A statement row exists only once it is paid.
   existsFor(cardId: string, periodStart: string): Promise<boolean>;
   insert(input: PaidStatementInput): Promise<void>;
+  listCycles(cardId: string, currentPeriod: string): Promise<CycleRow[]>;
 }

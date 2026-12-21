@@ -1,6 +1,5 @@
 import { callApi, createAccountFor, tokenFor, type TestApp } from "@/app/tests/support/test-app.support";
 
-// A one-page PDF with a text layer, one line of text per entry. ASCII only, so byte lengths match.
 export function buildStatementPdf(lines: readonly string[]): Uint8Array {
   const operators = lines.map((line, index) => `1 0 0 1 50 ${780 - index * 16} Tm (${escapeText(line)}) Tj`);
   const content = ["BT", "/F1 11 Tf", ...operators, "ET"].join("\n");
@@ -13,7 +12,6 @@ export function buildStatementPdf(lines: readonly string[]): Uint8Array {
   ]);
 }
 
-// A PDF with no text operators, which is what a scanned statement looks like to a text extractor.
 export function buildNoTextLayerPdf(): Uint8Array {
   return assemble([
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -23,7 +21,6 @@ export function buildNoTextLayerPdf(): Uint8Array {
   ]);
 }
 
-// accountId is the account the file is dropped on (FS-48). Without one, the upload goes to a new account of the user.
 export async function uploadFile(
   testApp: TestApp,
   userId: string,
@@ -47,12 +44,25 @@ export async function uploadStatement(testApp: TestApp, userId: string, lines: r
   return uploadFile(testApp, userId, buildStatementPdf(lines), "application/pdf", "extrato.pdf", accountId);
 }
 
-// The batch confirmation is the only call that extracts staged uploads (FS-48).
 export async function confirmBatch(testApp: TestApp, userId: string, importIds: string[]) {
   return callApi(testApp, userId, "POST", "/imports/batch/confirm", { import_ids: importIds });
 }
 
-// Uploads, then confirms the batch of that one file. Returns the import as the batch presents it.
+export interface FailedBatch {
+  status: number;
+  body: { error: string; results: { id: string; status: string; failure_code: string | null; message: string | null }[] };
+}
+
+export async function stageFailing(
+  testApp: TestApp,
+  userId: string,
+  lines: readonly string[],
+): Promise<FailedBatch> {
+  const uploaded = (await (await uploadStatement(testApp, userId, lines)).json()) as { id: string };
+  const response = await confirmBatch(testApp, userId, [uploaded.id]);
+  return { status: response.status, body: (await response.json()) as FailedBatch["body"] };
+}
+
 export async function stageAndConfirm(testApp: TestApp, userId: string, lines: readonly string[], accountId?: string) {
   const uploaded = (await (await uploadStatement(testApp, userId, lines, accountId)).json()) as { id: string };
   const [entry] = (await (await confirmBatch(testApp, userId, [uploaded.id])).json()) as BatchedImport[];
@@ -64,7 +74,6 @@ export interface BatchedImport {
   id: string;
   status: string;
   statement_total: string | null;
-  extraction_error: string | null;
   lines: {
     id: string;
     line_position: number;

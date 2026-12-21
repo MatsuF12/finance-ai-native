@@ -1,6 +1,5 @@
 import type { ExtractedRow } from "@/shared/types";
 
-// Lines like "05/11/2026 PADARIA CENTRAL -42,50". Amounts use the Brazilian format: 1.234,56.
 export function parseStatementRows(text: string): ExtractedRow[] {
   return splitLines(text).flatMap((line) => parseRow(line) ?? []);
 }
@@ -21,7 +20,6 @@ function parseRow(line: string): ExtractedRow | null {
   return { purchaseDate: toIsoDate(date), description, amountCents };
 }
 
-// Integer arithmetic only: no float, so 1.234,56 becomes 123456 exactly.
 function parseAmountCents(amount: string): number | null {
   const [, sign = "", whole = "", fraction = ""] = AMOUNT_PATTERN.exec(amount) ?? [];
   if (whole === "") return null;

@@ -157,7 +157,6 @@ describe("FS-29: card cycle independent from the financial month", () => {
     expect(await response.json()).toEqual({ error: "nothing-to-pay" });
   });
 
-  // A card purchase of R$ 200,00 on day 5: it falls in the statement that closes on day 3 of January.
   async function purchaseOnCard(): Promise<void> {
     const response = await postCorrectionFor(testApp, USER_A, {
       type: "normal",

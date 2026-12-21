@@ -71,7 +71,6 @@ interface RecordedRequest {
   headers: Record<string, string>;
 }
 
-// Stands in for the network: records each request and answers with the next canned response.
 function fakeR2(responses: FakeResponse[]) {
   const requests: RecordedRequest[] = [];
   const handler = {

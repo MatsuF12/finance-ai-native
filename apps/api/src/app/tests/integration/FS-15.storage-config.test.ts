@@ -4,7 +4,15 @@ import { selectObjectStorage } from "@/infra/storage";
 
 const BASE_ENV = {
   DATABASE_URL: "postgres://localhost/test",
-  SUPABASE_JWT_SECRET: "test-only-secret-with-more-than-32-characters",
+  SUPABASE_URL: "https://example-project.supabase.co",
+};
+const PRODUCTION_ENV = {
+  ...BASE_ENV,
+  NODE_ENV: "production",
+  CRON_SECRET: "production-cron-secret-with-more-than-32-characters",
+  WORKER_SHARED_SECRET: "production-worker-secret-with-more-than-32-characters",
+  WORKER_BASE_URL: "https://worker.example.com",
+  WEB_ORIGIN: "https://financial.example.com",
 };
 const R2_ENV = {
   R2_ACCOUNT_ID: "acc123",
@@ -46,7 +54,7 @@ describe("FS-15: object storage is selected from R2 settings", () => {
   });
 
   it("uses R2 in production when all R2_* variables are set", () => {
-    const storage = selectObjectStorage(loadConfig({ ...BASE_ENV, ...R2_ENV, NODE_ENV: "production" }).r2);
+    const storage = selectObjectStorage(loadConfig({ ...PRODUCTION_ENV, ...R2_ENV }).r2);
 
     expect("keys" in storage).toBe(false);
   });

@@ -4,8 +4,6 @@ import { stageAndConfirm } from "@/app/tests/support/statement-pdf.support";
 
 const STATEMENT_LINES = ["05/11/2026 PADARIA CENTRAL -42,50", "Total da fatura -42,50"];
 
-// Moved out of the layer-one file. Layer two (the confirmation key) is not built yet. This checks that a
-// completed import cannot be completed again, so a retry writes nothing new.
 describe("FS-28: a retried confirmation does not write again", () => {
   let testApp: TestApp;
 

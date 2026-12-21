@@ -2,18 +2,23 @@ import { classifyModality, sanitizeExtractedText } from "@/domains/ai";
 import type { AccountRepository } from "@/domains/finance/ports/account-repository.port";
 import type { PdfImportRepository } from "@/domains/finance/ports/pdf-import-repository.port";
 import type { RunInTransaction, TransactionalRepositories } from "@/domains/finance/ports/unit-of-work.port";
+import { failureReason } from "@/domains/finance/services/cron-run.service";
 import { storeOriginalPdf } from "@/domains/finance/services/original-pdf.service";
 import type { ProjectionService } from "@/domains/finance/services/projection.service";
 import { recordImportedTransaction } from "@/domains/finance/services/transaction.service";
 import { buildTransferLeg, recordTransferLeg } from "@/domains/finance/services/transfer.service";
 import type { Account } from "@/domains/finance/types/account.types";
+import { EXTRACTION_FAILURE_MESSAGES } from "@/domains/finance/types/pdf-import-failure.types";
 import type { CategoryName } from "@/domains/finance/types/category.types";
 import type {
+  ConfirmationStatus,
+  ImportConfirmation,
   ImportStatus,
   NewPdfImportLine,
   PdfImport,
   PdfImportLine,
   PdfImportRecord,
+  StatementPeriod,
 } from "@/domains/finance/types/pdf-import.types";
 import { UNKNOWN_MERCHANT, type NewTransaction } from "@/domains/finance/types/transaction.types";
 import { sha256Hex } from "@/domains/finance/utils/file-hash.util";
@@ -21,6 +26,9 @@ import { suggestCategory } from "@/domains/finance/utils/categorize.util";
 import { suggestCounterpart } from "@/domains/finance/utils/account-match.util";
 import { firstOfMonth } from "@/domains/finance/utils/date.util";
 import { isStatementBalanced } from "@/domains/finance/utils/statement-audit.util";
+import { statementPeriodOf } from "@/domains/finance/utils/statement-period.util";
+import { statementPeriodFor } from "@/domains/finance/utils/statement-cycle.util";
+import type { CardRepository } from "@/domains/finance/ports/card-repository.port";
 import type {
   ConfidenceLevel,
   ExtractError,
@@ -35,29 +43,44 @@ export interface PdfUpload {
   contentType: string;
   bytes: Uint8Array;
   accountId: string | null;
-  // Null when the upload has no file name (the chat extracts without one).
+  cardId: string | null;
+  statementPeriod: string | null;
   originalFilename: string | null;
 }
 
 export type CreateImportError =
-  "unsupported-modality" | "file-too-large" | "account-not-found" | "duplicate-import" | "storage-failed";
+  | "unsupported-modality"
+  | "file-too-large"
+  | "account-not-found"
+  | "account-required"
+  | "card-not-found"
+  | "card-account-mismatch"
+  | "invalid-statement-cycle"
+  | "duplicate-import"
+  | "storage-failed";
 export type ExtractStagedError = "import-not-found" | "invalid-status" | ExtractError;
 export interface BatchEntry {
   import: PdfImport;
-  extractionError: ExtractStagedError | null;
 }
 export type ReviewError = "import-not-found" | "line-not-found" | "invalid-status";
+export type DiscardError = "import-not-found" | "invalid-status";
+export type ConflictResolution = "keep_existing" | "replace";
+export type ConflictError = "import-not-found" | "invalid-status" | "conflict-with-confirmed";
 export type CategoryError = "import-not-found" | "line-not-found" | "invalid-status";
-export type CompleteError = "import-not-found" | "review-pending" | "invalid-status";
+export type CompleteError =
+  "import-not-found" | "review-pending" | "invalid-status" | "idempotency-key-reused" | "confirmation-in-progress";
 export type CounterpartError = "import-not-found" | "line-not-found" | "account-not-found" | "invalid-status";
+export type HideError = "import-not-found";
+export type RemoveError = "import-not-found" | "confirmed-import";
 
 export interface PdfImportService {
   create(userId: string, upload: PdfUpload): Promise<Result<PdfImport, CreateImportError>>;
   extractStaged(userId: string, importId: string): Promise<Result<PdfImport, ExtractStagedError>>;
-  // Extracts every staged import of the batch, then completes each one. Nothing runs before this call (FS-48).
   confirmBatch(userId: string, importIds: string[]): Promise<Result<BatchEntry[], "import-not-found">>;
   getById(userId: string, id: string): Promise<Result<PdfImport, "import-not-found">>;
-  list(userId: string): Promise<PdfImportRecord[]>;
+  list(userId: string, options?: { includeHidden?: boolean }): Promise<PdfImportRecord[]>;
+  hide(userId: string, importId: string): Promise<Result<PdfImport, HideError>>;
+  remove(userId: string, importId: string): Promise<Result<null, RemoveError>>;
   latestConfirmed(userId: string): Promise<PdfImport | null>;
   markLineReviewed(userId: string, importId: string, lineId: string): Promise<Result<PdfImport, ReviewError>>;
   setLineCategory(
@@ -66,7 +89,13 @@ export interface PdfImportService {
     lineId: string,
     category: CategoryName,
   ): Promise<Result<PdfImport, CategoryError>>;
-  complete(userId: string, importId: string): Promise<Result<PdfImport, CompleteError>>;
+  complete(userId: string, importId: string, idempotencyKey: string | null): Promise<Result<PdfImport, CompleteError>>;
+  discard(userId: string, importId: string): Promise<Result<PdfImport, DiscardError>>;
+  resolveConflict(
+    userId: string,
+    importId: string,
+    resolution: ConflictResolution,
+  ): Promise<Result<PdfImport, ConflictError>>;
   confirmCounterpart(
     userId: string,
     importId: string,
@@ -78,6 +107,7 @@ export interface PdfImportService {
 interface PdfImportServiceDeps {
   importsFor: (userId: string) => PdfImportRepository;
   accountsFor: (userId: string) => AccountRepository;
+  cardsFor: (userId: string) => CardRepository;
   storage: ObjectStorage;
   extractSource: ExtractSource;
   runInTransaction: RunInTransaction;
@@ -87,11 +117,79 @@ interface PdfImportServiceDeps {
 export function createPdfImportService({
   importsFor,
   accountsFor,
+  cardsFor,
   storage,
   extractSource,
   runInTransaction,
   projection,
 }: PdfImportServiceDeps): PdfImportService {
+  async function invoiceOf(userId: string, upload: PdfUpload): Promise<Result<Invoice | null, CreateImportError>> {
+    if (upload.cardId === null && upload.statementPeriod === null) return { ok: true, value: null };
+    if (upload.cardId === null || upload.statementPeriod === null)
+      return { ok: false, error: "invalid-statement-cycle" };
+    if (upload.accountId === null) return { ok: false, error: "account-required" };
+    const card = await cardsFor(userId).findById(upload.cardId);
+    if (card === null) return { ok: false, error: "card-not-found" };
+    if (card.accountId !== null && card.accountId !== upload.accountId) {
+      return { ok: false, error: "card-account-mismatch" };
+    }
+    if (statementPeriodFor(upload.statementPeriod, card.closingDay) !== upload.statementPeriod) {
+      return { ok: false, error: "invalid-statement-cycle" };
+    }
+    return { ok: true, value: { cardId: card.id, cycleStart: upload.statementPeriod, closingDay: card.closingDay } };
+  }
+
+  async function removeOrphan(userId: string, key: string): Promise<void> {
+    if (!key.startsWith(`pdf/${userId}/`)) return;
+    try {
+      await storage.delete(key);
+    } catch (error) {
+      console.error(JSON.stringify({ message: "pdf import could not remove orphan object", reason: failureReason(error) }));
+    }
+  }
+
+  async function cycleOf(userId: string, current: PdfImport): Promise<Cycle | null> {
+    if (current.cardId === null) return null;
+    const card = await cardsFor(userId).findById(current.cardId);
+    if (card === null || current.periodStart === null) {
+      throw new Error(`pdf_import ${current.id} has a card without a cycle`);
+    }
+    return { start: current.periodStart, closingDay: card.closingDay };
+  }
+
+  async function resolveInTransaction(
+    userId: string,
+    current: PdfImport,
+    scope: Scope,
+    resolution: ConflictResolution,
+  ): Promise<"ok" | ConflictRejected["reason"]> {
+    const target: ImportStatus = current.lines.length === 0 ? "staged" : "under_review";
+    try {
+      await runInTransaction(async (repositories) => {
+        const imports = repositories.importsFor(userId);
+        await imports.lockScope(lockKeyOf(userId, scope));
+        if (resolution === "keep_existing") {
+          if (!(await imports.moveStatus(current.id, ["conflict"], "discarded"))) {
+            throw new ConflictRejected("invalid-status");
+          }
+          return;
+        }
+        if (!(await imports.moveStatus(current.id, ["conflict"], target))) {
+          throw new ConflictRejected("invalid-status");
+        }
+        for (const rival of await rivalsOf(imports, scope, current.id)) {
+          if (!(await imports.moveStatus(rival.id, OPEN_STATUSES, "discarded"))) {
+            throw new ConflictRejected("conflict-with-confirmed");
+          }
+        }
+      });
+      return "ok";
+    } catch (error) {
+      if (error instanceof ConflictRejected) return error.reason;
+      throw error;
+    }
+  }
+
   const service: PdfImportService = {
     async create(userId, upload) {
       const modality = classifyModality(upload.contentType);
@@ -100,28 +198,48 @@ export function createPdfImportService({
       if (upload.accountId !== null && (await accountsFor(userId).findById(upload.accountId)) === null) {
         return { ok: false, error: "account-not-found" };
       }
+      const invoice = await invoiceOf(userId, upload);
+      if (!invoice.ok) return invoice;
 
       const repo = importsFor(userId);
       const fileHash = sha256Hex(upload.bytes);
       if ((await repo.findByHash(fileHash)) !== null) return { ok: false, error: "duplicate-import" };
 
-      // The original is stored before the import exists, so an import never points to a missing file (FS-15).
       let r2Key: string;
       try {
         r2Key = await storeOriginalPdf(storage, userId, upload.bytes);
       } catch {
         return { ok: false, error: "storage-failed" };
       }
-      // shortcut: a lost race leaves one unreferenced object in storage, a cleanup job can remove it later
-      const record = await repo.insert({
-        fileHash,
-        r2Key,
-        accountId: upload.accountId,
-        originalFilename: upload.originalFilename,
-        byteSize: upload.bytes.byteLength,
-        contentType: upload.contentType,
+      const record = await runInTransaction(async (repositories) => {
+        const imports = repositories.importsFor(userId);
+        const base = {
+          fileHash,
+          r2Key,
+          accountId: upload.accountId,
+          originalFilename: upload.originalFilename,
+          byteSize: upload.bytes.byteLength,
+          contentType: upload.contentType,
+        };
+        const target = invoice.value;
+        if (target === null) return imports.insert({ ...base, cardId: null, cycleStart: null, status: "staged" });
+        const scope: Scope = { kind: "cycle", cardId: target.cardId, cycleStart: target.cycleStart };
+        await imports.lockScope(lockKeyOf(userId, scope));
+        const rivals = await rivalsOf(imports, scope, null);
+        return imports.insert({
+          ...base,
+          cardId: target.cardId,
+          cycleStart: target.cycleStart,
+          status: rivals.length > 0 ? "conflict" : "staged",
+        });
+      }).catch(async (error: unknown) => {
+        await removeOrphan(userId, r2Key);
+        throw error;
       });
-      if (record === null) return { ok: false, error: "duplicate-import" };
+      if (record === null) {
+        await removeOrphan(userId, r2Key);
+        return { ok: false, error: "duplicate-import" };
+      }
       return { ok: true, value: await requireImport(repo, record.id) };
     },
     async extractStaged(userId, importId) {
@@ -134,32 +252,37 @@ export function createPdfImportService({
       if (original === null) throw new Error(`pdf_import ${importId} has no stored original`);
       const extraction = await extractSource.extract(original);
       if (!extraction.ok) {
-        await repo.setStatus(importId, "failed");
+        await repo.setFailure(importId, extraction.error, EXTRACTION_FAILURE_MESSAGES[extraction.error]);
         return { ok: false, error: extraction.error };
       }
-      const otherAccounts = (await accountsFor(userId).list(null)).filter(
-        (account) => account.id !== current.accountId,
-      );
-      await repo.storeExtraction(importId, prepareExtraction(extraction.value, otherAccounts));
+      const otherAccounts =
+        current.cardId === null
+          ? (await accountsFor(userId).list(null)).filter((account) => account.id !== current.accountId)
+          : [];
+      const prepared = prepareExtraction(extraction.value, otherAccounts, await cycleOf(userId, current));
+      await runInTransaction(async (repositories) => {
+        const imports = repositories.importsFor(userId);
+        const status = await statusAfterRivals(imports, userId, current, prepared);
+        await imports.storeExtraction(importId, {
+          ...prepared,
+          status,
+          period: current.cardId === null ? prepared.period : null,
+        });
+      });
       return { ok: true, value: await requireImport(repo, importId) };
     },
     async confirmBatch(userId, importIds) {
       const repo = importsFor(userId);
-      // Every id is checked first, so one foreign or unknown id stops the whole batch before any extraction.
       for (const id of importIds) {
         if ((await repo.findById(id)) === null) return { ok: false, error: "import-not-found" };
       }
       const entries: BatchEntry[] = [];
       for (const id of importIds) {
         const staged = (await repo.findById(id))?.status === "staged";
-        const extraction = staged ? await service.extractStaged(userId, id) : null;
-        // The batch waits in review. Nothing is posted until the user saves the import (FS-27).
+        if (staged) await service.extractStaged(userId, id);
         const current = await repo.findById(id);
-        if (current !== null && canMove(current.status, "under_review")) await repo.setStatus(id, "under_review");
-        entries.push({
-          import: await requireImport(repo, id),
-          extractionError: extraction !== null && !extraction.ok ? extraction.error : null,
-        });
+        if (current?.status === "audit_pending") await repo.setStatus(id, "under_review");
+        entries.push({ import: await requireImport(repo, id) });
       }
       return { ok: true, value: entries };
     },
@@ -168,8 +291,28 @@ export function createPdfImportService({
       if (current === null) return { ok: false, error: "import-not-found" };
       return { ok: true, value: current };
     },
-    async list(userId) {
-      return importsFor(userId).listRecords();
+    async list(userId, options) {
+      return importsFor(userId).listRecords(options?.includeHidden === true);
+    },
+    async hide(userId, importId) {
+      const repo = importsFor(userId);
+      if (!(await repo.hide(importId))) return { ok: false, error: "import-not-found" };
+      return { ok: true, value: await requireImport(repo, importId) };
+    },
+    async remove(userId, importId) {
+      const outcome = await runInTransaction(async (repositories) => {
+        const imports = repositories.importsFor(userId);
+        const record = await imports.findById(importId);
+        if (record === null) return "import-not-found" as const;
+        if (record.status === "confirmed") return "confirmed-import" as const;
+        await imports.deleteConfirmations(importId);
+        await imports.deleteCategoryHistory(importId);
+        await imports.deleteLines(importId);
+        await imports.deleteRecord(importId);
+        return "removed" as const;
+      });
+      if (outcome === "removed") return { ok: true, value: null };
+      return { ok: false, error: outcome };
     },
     async latestConfirmed(userId) {
       const repo = importsFor(userId);
@@ -199,34 +342,52 @@ export function createPdfImportService({
         return { ok: false, error: "invalid-status" };
       }
 
-      // The user confirms every category (FS-17). The history row keeps the suggestion next to the final value.
       await repo.setLineCategory(lineId, category);
       await repo.appendCategoryHistory(lineId, { suggestedCategory: line.suggestedCategory, finalCategory: category });
       return { ok: true, value: await requireImport(repo, importId) };
     },
-    async complete(userId, importId) {
+    async complete(userId, importId, idempotencyKey) {
       const repo = importsFor(userId);
       const current = await loadImport(repo, importId);
       if (current === null) return { ok: false, error: "import-not-found" };
+      if (idempotencyKey !== null) {
+        const stored = await repo.findConfirmation(idempotencyKey);
+        if (stored !== null) return replayConfirmation(repo, importId, stored);
+      }
       if (current.lines.some((line) => line.flagged && !line.reviewed)) return { ok: false, error: "review-pending" };
       if (!canMove(current.status, "confirmed")) return { ok: false, error: "invalid-status" };
 
-      // A line with no account cannot be posted, so the import does not complete and the line goes back to review (FS-38).
       const unmatched = current.accountId === null ? current.lines.filter((line) => line.amountCents !== 0) : [];
       if (unmatched.length > 0) {
         for (const line of unmatched) await repo.flagLineForReview(line.id);
         await repo.setStatus(importId, "under_review");
         return { ok: false, error: "review-pending" };
       }
-      // The claim and the postings stand or fall together (FS-47). The claim only succeeds once, so a second
-      // completion, even a concurrent one, posts nothing.
-      const touched = await runInTransaction(async (repositories) => {
-        if (!(await repositories.importsFor(userId).claimConfirmation(importId))) return null;
-        return postImportedLines(repositories, userId, current);
-      });
-      if (touched === null) return { ok: false, error: "invalid-status" };
-      // Completing an import reconciles the projected balance of every account it posted to (FS-42).
-      for (const accountId of touched) await projection.refresh(userId, accountId);
+      const outcome = await runInTransaction((repositories) => postOnce(repositories, userId, current, idempotencyKey));
+      if (outcome.kind === "replayed") {
+        if (outcome.stored === null) return { ok: false, error: "invalid-status" };
+        return replayConfirmation(repo, importId, outcome.stored);
+      }
+      if (outcome.kind === "lost") return { ok: false, error: "invalid-status" };
+      for (const accountId of outcome.touched) await projection.refresh(userId, accountId);
+      return { ok: true, value: await requireImport(repo, importId) };
+    },
+    async discard(userId, importId) {
+      const repo = importsFor(userId);
+      const current = await loadImport(repo, importId);
+      if (current === null) return { ok: false, error: "import-not-found" };
+      if (!canMove(current.status, "discarded")) return { ok: false, error: "invalid-status" };
+      if (!(await repo.moveStatus(importId, DISCARDABLE, "discarded"))) return { ok: false, error: "invalid-status" };
+      return { ok: true, value: await requireImport(repo, importId) };
+    },
+    async resolveConflict(userId, importId, resolution) {
+      const repo = importsFor(userId);
+      const current = await loadImport(repo, importId);
+      if (current === null) return { ok: false, error: "import-not-found" };
+      const scope = scopeOf(current);
+      if (current.status !== "conflict" || scope === null) return { ok: false, error: "invalid-status" };
+      const outcome = await resolveInTransaction(userId, current, scope, resolution);
+      if (outcome !== "ok") return { ok: false, error: outcome };
       return { ok: true, value: await requireImport(repo, importId) };
     },
     async confirmCounterpart(userId, importId, lineId, counterpartAccountId) {
@@ -237,12 +398,10 @@ export function createPdfImportService({
       if (current.status !== "under_review" && current.status !== "audit_pending") {
         return { ok: false, error: "invalid-status" };
       }
-      // Another tenant's account reads as not found (FS-20).
       if ((await accountsFor(userId).findById(counterpartAccountId)) === null) {
         return { ok: false, error: "account-not-found" };
       }
 
-      // Only the save posts the leg. The confirmation stores the choice and nothing else (FS-27).
       await repo.confirmCounterpart(lineId, counterpartAccountId);
       return { ok: true, value: await requireImport(repo, importId) };
     },
@@ -250,10 +409,48 @@ export function createPdfImportService({
   return service;
 }
 
-// A line whose counterpart the user confirmed becomes a transfer leg of the import's account (FS-47, decision
-// 2026-12-14 15:05). Its direction follows the sign of the line. The pairing job matches it with the other side later.
-// Any other line with an amount becomes a normal transaction of its account (FS-11, FS-42), suggestions included.
-// Returns the ids of the accounts it touched.
+type PostOutcome =
+  { kind: "posted"; touched: Set<string> } | { kind: "replayed"; stored: ImportConfirmation | null } | { kind: "lost" };
+
+async function postOnce(
+  repositories: TransactionalRepositories,
+  userId: string,
+  current: PdfImport,
+  idempotencyKey: string | null,
+): Promise<PostOutcome> {
+  const imports = repositories.importsFor(userId);
+  if (idempotencyKey !== null && !(await imports.insertConfirmation(idempotencyKey, current.id))) {
+    return { kind: "replayed", stored: await imports.findConfirmation(idempotencyKey) };
+  }
+  if (!(await imports.claimConfirmation(current.id))) {
+    if (idempotencyKey !== null) await imports.setConfirmationStatus(idempotencyKey, "failed");
+    return { kind: "lost" };
+  }
+  const touched = await postImportedLines(repositories, userId, current);
+  if (idempotencyKey !== null) await imports.setConfirmationStatus(idempotencyKey, "confirmed");
+  return { kind: "posted", touched };
+}
+
+async function replayConfirmation(
+  repo: PdfImportRepository,
+  importId: string,
+  stored: ImportConfirmation,
+): Promise<Result<PdfImport, CompleteError>> {
+  if (stored.pdfImportId !== importId) return { ok: false, error: "idempotency-key-reused" };
+  switch (stored.status) {
+    case "confirmed":
+      return { ok: true, value: await requireImport(repo, importId) };
+    case "processing":
+      return { ok: false, error: "confirmation-in-progress" };
+    case "failed":
+      return { ok: false, error: "invalid-status" };
+    default: {
+      const unreachable: ConfirmationStatus = stored.status;
+      throw new Error(`unknown confirmation status ${unreachable}`);
+    }
+  }
+}
+
 async function postImportedLines(
   repositories: TransactionalRepositories,
   userId: string,
@@ -262,14 +459,13 @@ async function postImportedLines(
   const touched = new Set<string>(current.accountId === null ? [] : [current.accountId]);
   for (const line of current.lines) {
     if (line.amountCents === 0) continue;
-    // complete() refuses an import without account_id, so every posted line has an account here.
     const accountId = current.accountId;
     if (accountId === null) throw new Error(`pdf_import ${current.id} has a line with no account`);
     touched.add(accountId);
-    if (line.counterpartStatus === "confirmed") {
+    if (line.counterpartStatus === "confirmed" && current.cardId === null) {
       await postTransferLeg(repositories, userId, accountId, line);
     } else {
-      await recordImportedTransaction(repositories, userId, normalTransactionOf(accountId, line));
+      await recordImportedTransaction(repositories, userId, normalTransactionOf(current, line));
     }
   }
   return touched;
@@ -297,8 +493,7 @@ async function postTransferLeg(
   });
 }
 
-// The amount already carries the sign of the line (negative is an expense), so it is stored as it is (FS-11).
-function normalTransactionOf(accountId: string, line: PdfImportLine): NewTransaction {
+function normalTransactionOf(current: PdfImport, line: PdfImportLine): NewTransaction {
   return {
     type: "normal",
     description: line.description,
@@ -306,34 +501,41 @@ function normalTransactionOf(accountId: string, line: PdfImportLine): NewTransac
     amountCents: line.amountCents,
     purchaseDate: line.purchaseDate,
     competenceMonth: firstOfMonth(line.purchaseDate),
-    statementPeriod: null,
-    cardId: null,
-    accountId,
+    statementPeriod: current.cardId === null ? null : current.periodStart,
+    cardId: current.cardId,
+    accountId: current.cardId === null ? current.accountId : null,
     category: line.category,
     installmentId: null,
     tags: [],
   };
 }
 
-// The audit (FS-38) flags every line when the sum differs from the total, or when the total is missing.
-// A sanitizer flag (FS-32) also marks the line, so it cannot leave review unnoticed.
+interface PreparedExtraction {
+  status: ImportStatus;
+  statementTotalCents: number | null;
+  period: StatementPeriod | null;
+  lines: NewPdfImportLine[];
+}
+
 function prepareExtraction(
   statement: ExtractedStatement,
   otherAccounts: Account[],
-): {
-  status: ImportStatus;
-  statementTotalCents: number | null;
-  lines: NewPdfImportLine[];
-} {
+  cycle: Cycle | null,
+): PreparedExtraction {
   const balanced = isStatementBalanced(
     statement.rows.map((row) => row.amountCents),
     statement.statementTotalCents,
   );
   const lines = statement.rows.map((row, index) =>
-    toLine(row, index + 1, balanced, statement.confidenceLevel, otherAccounts),
+    toLine(row, index + 1, balanced, statement.confidenceLevel, otherAccounts, cycle),
   );
   const status = lines.some((line) => line.flagged) ? "under_review" : "audit_pending";
-  return { status, statementTotalCents: statement.statementTotalCents, lines };
+  return {
+    status,
+    statementTotalCents: statement.statementTotalCents,
+    period: cycle === null ? statementPeriodOf(lines) : null,
+    lines,
+  };
 }
 
 function toLine(
@@ -342,6 +544,7 @@ function toLine(
   balanced: boolean,
   confidenceLevel: ConfidenceLevel,
   otherAccounts: Account[],
+  cycle: Cycle | null,
 ): NewPdfImportLine {
   const sanitized = sanitizeExtractedText(row.description);
   const counterpartAccountId = suggestCounterpart(sanitized.text, otherAccounts);
@@ -350,12 +553,67 @@ function toLine(
     purchaseDate: row.purchaseDate,
     description: sanitized.text,
     amountCents: row.amountCents,
-    flagged: !balanced || sanitized.flags.length > 0,
+    flagged: !balanced || sanitized.flags.length > 0 || isOutsideCycle(row.purchaseDate, cycle),
     suggestedCategory: suggestCategory(sanitized.text),
     confidenceLevel,
     counterpartAccountId,
     counterpartStatus: counterpartAccountId === null ? "none" : "suggested",
   };
+}
+
+function isOutsideCycle(purchaseDate: string, cycle: Cycle | null): boolean {
+  return cycle !== null && statementPeriodFor(purchaseDate, cycle.closingDay) !== cycle.start;
+}
+
+type Scope =
+  | { kind: "cycle"; cardId: string; cycleStart: string }
+  | { kind: "period"; accountId: string; period: StatementPeriod };
+
+interface Invoice {
+  cardId: string;
+  cycleStart: string;
+  closingDay: number;
+}
+
+interface Cycle {
+  start: string;
+  closingDay: number;
+}
+
+function scopeOf(current: PdfImport): Scope | null {
+  if (current.cardId !== null) {
+    return current.periodStart === null
+      ? null
+      : { kind: "cycle", cardId: current.cardId, cycleStart: current.periodStart };
+  }
+  if (current.accountId === null || current.periodStart === null || current.periodEnd === null) return null;
+  return {
+    kind: "period",
+    accountId: current.accountId,
+    period: { start: current.periodStart, end: current.periodEnd },
+  };
+}
+
+function lockKeyOf(userId: string, scope: Scope): string {
+  if (scope.kind === "cycle") return `${userId}:card:${scope.cardId}:${scope.cycleStart}`;
+  return `${userId}:${scope.accountId}:${scope.period.start}:${scope.period.end}`;
+}
+
+function rivalsOf(imports: PdfImportRepository, scope: Scope, exceptId: string | null): Promise<PdfImportRecord[]> {
+  if (scope.kind === "cycle") return imports.findCycleRivals(scope.cardId, scope.cycleStart, exceptId);
+  return imports.findPeriodRivals(scope.accountId, scope.period, exceptId);
+}
+
+async function statusAfterRivals(
+  imports: PdfImportRepository,
+  userId: string,
+  current: PdfImport,
+  prepared: PreparedExtraction,
+): Promise<ImportStatus> {
+  if (current.cardId !== null || current.accountId === null || prepared.period === null) return prepared.status;
+  const scope: Scope = { kind: "period", accountId: current.accountId, period: prepared.period };
+  await imports.lockScope(lockKeyOf(userId, scope));
+  return (await rivalsOf(imports, scope, current.id)).length > 0 ? "conflict" : prepared.status;
 }
 
 async function loadImport(repo: PdfImportRepository, id: string): Promise<PdfImport | null> {
@@ -374,15 +632,26 @@ function canMove(from: ImportStatus, to: ImportStatus): boolean {
   return TRANSITIONS[from].includes(to);
 }
 
-// Status transitions (orchestration.md, section 6). Confirmed and failed are final.
 const TRANSITIONS: Record<ImportStatus, readonly ImportStatus[]> = {
   processing: ["audit_pending", "under_review", "failed"],
-  staged: ["audit_pending", "under_review", "failed"],
-  under_review: ["audit_pending", "confirmed"],
-  audit_pending: ["under_review", "confirmed"],
+  staged: ["audit_pending", "under_review", "failed", "discarded"],
+  under_review: ["audit_pending", "confirmed", "discarded"],
+  audit_pending: ["under_review", "confirmed", "discarded"],
+  conflict: ["staged", "under_review", "discarded"],
   confirmed: [],
   failed: [],
+  discarded: [],
 };
+const DISCARDABLE: readonly ImportStatus[] = ["staged", "audit_pending", "under_review", "conflict"];
+const OPEN_STATUSES: readonly ImportStatus[] = ["staged", "audit_pending", "under_review", "conflict"];
 
-// 10 MB. Checked before hashing, storage and extraction (FS-10).
+class ConflictRejected extends Error {
+  readonly reason: "invalid-status" | "conflict-with-confirmed";
+
+  constructor(reason: "invalid-status" | "conflict-with-confirmed") {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
 export const MAX_PDF_UPLOAD_BYTES = 10 * 1024 * 1024;
