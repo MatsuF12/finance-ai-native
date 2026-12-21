@@ -21,7 +21,7 @@ const statementParamSchema = z.object({ id: z.uuid(), periodStart: z.iso.date() 
 
 export function createCardsRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
     .post("/", zValidator("json", createCardBodySchema), async (c) => {
       const result = await container.cards.create(c.get("userId"), c.req.valid("json"));
       if (!result.ok) return c.json({ error: result.error }, 404);

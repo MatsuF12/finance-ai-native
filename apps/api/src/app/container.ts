@@ -49,6 +49,7 @@ import type { Clock, ExtractSource, ObjectStorage, Perf } from "@/shared/types";
 
 export interface Container {
   jwtKeys: JWTVerifyGetKey;
+  jwtIssuer: string;
   users: UserRepository;
   accounts: AccountService;
   cards: CardService;
@@ -66,6 +67,8 @@ export interface Container {
   storage: ObjectStorage;
   cronSecret: string | undefined;
   cronFailures: FailureLimiter;
+  assistantLimiter: FailureLimiter;
+  importLimiter: FailureLimiter;
   webOrigin: string | undefined;
   perf: Perf;
 }
@@ -73,6 +76,7 @@ export interface Container {
 interface ContainerOptions {
   db: Db;
   jwtKeys: JWTVerifyGetKey;
+  jwtIssuer: string;
   storage: ObjectStorage;
   clock: Clock;
   inference: InferencePort;
@@ -85,6 +89,7 @@ interface ContainerOptions {
 export function createContainer({
   db: rawDb,
   jwtKeys: rawJwtKeys,
+  jwtIssuer,
   storage: rawStorage,
   clock,
   inference,
@@ -149,6 +154,7 @@ export function createContainer({
 
   return {
     jwtKeys,
+    jwtIssuer,
     users: createUserRepository(db),
     accounts,
     cards,
@@ -173,6 +179,14 @@ export function createContainer({
     storage,
     cronSecret,
     cronFailures: createPgFailureLimiter(db, { maxFailures: CRON_MAX_FAILURES, windowSeconds: CRON_WINDOW_SECONDS }),
+    assistantLimiter: createPgFailureLimiter(db, {
+      maxFailures: ASSISTANT_MAX_MESSAGES,
+      windowSeconds: ASSISTANT_WINDOW_SECONDS,
+    }),
+    importLimiter: createPgFailureLimiter(db, {
+      maxFailures: IMPORT_MAX_UPLOADS,
+      windowSeconds: IMPORT_WINDOW_SECONDS,
+    }),
     webOrigin,
     perf,
   };
@@ -180,6 +194,10 @@ export function createContainer({
 
 const CRON_MAX_FAILURES = 10;
 const CRON_WINDOW_SECONDS = 15 * 60;
+const ASSISTANT_MAX_MESSAGES = 20;
+const ASSISTANT_WINDOW_SECONDS = 60;
+const IMPORT_MAX_UPLOADS = 10;
+const IMPORT_WINDOW_SECONDS = 60 * 60;
 
 function repositoriesOn(scope: Db): TransactionalRepositories {
   return {

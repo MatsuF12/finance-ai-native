@@ -5,7 +5,7 @@ import { BANKS, type BankOption } from "@/domains/finance/utils/banks.constant";
 
 export function createBanksRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
     .get("/", (c) => c.json(listBanks()));
 }
 

@@ -29,7 +29,7 @@ export function createBudgetRoute(container: Container) {
         return c.json(result.value, result.value.failed > 0 ? 500 : 200);
       },
     )
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
     .get("/", async (c) => {
       const budget = await container.perf.measure("budget", () => container.budgets.get(c.get("userId")));
       return c.json({

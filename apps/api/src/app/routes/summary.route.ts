@@ -15,7 +15,7 @@ export function createSummaryRoute(container: Container) {
         return c.json(result.value, result.value.failed > 0 ? 500 : 200);
       },
     )
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
     .get("/", async (c) => {
       const summaries = await container.summaries.list(c.get("userId"));
       return c.json(summaries.map(presentSummary));

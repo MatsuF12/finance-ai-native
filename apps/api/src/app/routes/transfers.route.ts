@@ -7,7 +7,7 @@ import { presentTransfer } from "@/app/presenters/finance.presenter";
 
 export function createTransfersRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
     .get("/", async (c) => {
       const transfers = await container.transfers.list(c.get("userId"));
       return c.json(transfers.map(presentTransfer));

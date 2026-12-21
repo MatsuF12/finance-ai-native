@@ -8,15 +8,16 @@ export interface AuthEnv {
 
 interface AuthDeps {
   jwtKeys: JWTVerifyGetKey;
+  jwtIssuer: string;
   users: UserRepository;
 }
 
-export function createRequireAuth({ jwtKeys, users }: AuthDeps): MiddlewareHandler<AuthEnv> {
+export function createRequireAuth({ jwtKeys, jwtIssuer, users }: AuthDeps): MiddlewareHandler<AuthEnv> {
   return async (c, next) => {
     const token = extractBearerToken(c.req.header("Authorization"));
     if (token === null) return unauthorized(c);
 
-    const identity = await verifyIdentity(token, jwtKeys);
+    const identity = await verifyIdentity(token, jwtKeys, jwtIssuer);
     if (identity === null) return unauthorized(c);
 
     await users.upsert(identity);
@@ -30,11 +31,12 @@ function extractBearerToken(header: string | undefined): string | null {
   return match?.[1] ?? null;
 }
 
-async function verifyIdentity(token: string, keys: JWTVerifyGetKey): Promise<UserIdentity | null> {
+async function verifyIdentity(token: string, keys: JWTVerifyGetKey, issuer: string): Promise<UserIdentity | null> {
   try {
     const { payload } = await jwtVerify(token, keys, {
       algorithms: JWT_ALGORITHMS,
       audience: JWT_AUDIENCE,
+      issuer,
       requiredClaims: [REQUIRED_CLAIM],
     });
     const identity = userIdentitySchema.safeParse({

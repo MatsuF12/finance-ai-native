@@ -4,7 +4,14 @@ import { createPgliteDb, migrate, type PgliteDb } from "@/infra/db";
 import { createMemoryObjectStorage } from "@/infra/storage";
 import { sha256Hex } from "@/domains/finance";
 import type { ObjectStorage } from "@/shared/types";
-import { DEFAULT_TODAY, TEST_JWT_KEYS, USER_A, createFixedClock, tokenFor } from "@/app/tests/support/test-app.support";
+import {
+  DEFAULT_TODAY,
+  TEST_JWT_ISSUER,
+  TEST_JWT_KEYS,
+  USER_A,
+  createFixedClock,
+  tokenFor,
+} from "@/app/tests/support/test-app.support";
 import { buildStatementPdf } from "@/app/tests/support/statement-pdf.support";
 import { createFakeInference } from "@/app/tests/support/inference.support";
 
@@ -25,10 +32,10 @@ async function setup(options: { deleteFails: boolean }): Promise<Harness> {
   const storage: ObjectStorage = {
     put: async (key, body) => {
       written.push(key);
-      await db.query(`INSERT INTO pdf_import (user_id, file_hash, r2_key, status) VALUES ($1, $2, 'r2/rival.pdf', 'staged')`, [
-        USER_A,
-        sha256Hex(BYTES),
-      ]);
+      await db.query(
+        `INSERT INTO pdf_import (user_id, file_hash, r2_key, status) VALUES ($1, $2, 'r2/rival.pdf', 'staged')`,
+        [USER_A, sha256Hex(BYTES)],
+      );
       await memory.put(key, body);
     },
     get: (key) => memory.get(key),
@@ -38,6 +45,7 @@ async function setup(options: { deleteFails: boolean }): Promise<Harness> {
     createContainer({
       db,
       jwtKeys: TEST_JWT_KEYS,
+      jwtIssuer: TEST_JWT_ISSUER,
       storage,
       clock: createFixedClock(DEFAULT_TODAY),
       inference: createFakeInference(),

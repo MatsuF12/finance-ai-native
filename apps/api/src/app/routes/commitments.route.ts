@@ -7,7 +7,7 @@ import { presentInstallment } from "@/app/presenters/finance.presenter";
 
 export function createCommitmentsRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
     .get("/", zValidator("query", commitmentsQuerySchema), async (c) => {
       const { competence_month, horizon } = c.req.valid("query");
       const userId = c.get("userId");

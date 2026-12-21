@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, createContainer } from "@/app";
 import { createPgliteDb, migrate, type PgliteDb } from "@/infra/db";
 import type { ObjectStorage } from "@/shared/types";
-import { DEFAULT_TODAY, TEST_JWT_KEYS, USER_A, createFixedClock, tokenFor } from "@/app/tests/support/test-app.support";
+import {
+  DEFAULT_TODAY,
+  TEST_JWT_ISSUER,
+  TEST_JWT_KEYS,
+  USER_A,
+  createFixedClock,
+  tokenFor,
+} from "@/app/tests/support/test-app.support";
 import { buildStatementPdf } from "@/app/tests/support/statement-pdf.support";
 import { createFakeInference } from "@/app/tests/support/inference.support";
 
@@ -29,6 +36,7 @@ describe("FS-15: a storage failure ends the upload as a Result, not a 500", () =
       createContainer({
         db,
         jwtKeys: TEST_JWT_KEYS,
+        jwtIssuer: TEST_JWT_ISSUER,
         storage: failingStorage,
         clock: createFixedClock(DEFAULT_TODAY),
         inference: createFakeInference(),

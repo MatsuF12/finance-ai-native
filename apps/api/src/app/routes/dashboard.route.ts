@@ -7,7 +7,7 @@ import { presentDashboard } from "@/app/presenters/finance.presenter";
 
 export function createDashboardRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
     .get("/", zValidator("query", transactionListQuerySchema), async (c) => {
       const { competence_month } = c.req.valid("query");
       const dashboard = await container.perf.measure("dashboard", () =>

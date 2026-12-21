@@ -10,6 +10,7 @@ export const DEFAULT_TODAY = "2026-12-01";
 
 const signingKeys = await generateKeyPair("ES256");
 export const TEST_JWT_KEYS = createLocalJWKSet({ keys: [await exportJWK(signingKeys.publicKey)] });
+export const TEST_JWT_ISSUER = "https://test-project.supabase.co/auth/v1";
 export const TEST_CRON_SECRET = "test-only-cron-secret";
 export const TEST_WEB_ORIGIN = "http://localhost:3000";
 export const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -17,6 +18,7 @@ export const USER_B = "22222222-2222-4222-8222-222222222222";
 
 export interface TokenOptions {
   secret?: string;
+  issuer?: string;
   audience?: string;
   expiresInSeconds?: number | null;
   hmacSecret?: string;
@@ -47,6 +49,7 @@ export async function createTestApp(
   const container = createContainer({
     db,
     jwtKeys: TEST_JWT_KEYS,
+    jwtIssuer: TEST_JWT_ISSUER,
     storage,
     clock,
     inference,
@@ -62,9 +65,9 @@ export async function createTestApp(
 export type TestApp = Awaited<ReturnType<typeof createTestApp>>;
 
 export function signToken(userId: string, email: string, options: TokenOptions = {}) {
-  const { hmacSecret, audience = "authenticated", expiresInSeconds = 3600 } = options;
+  const { hmacSecret, audience = "authenticated", issuer = TEST_JWT_ISSUER, expiresInSeconds = 3600 } = options;
   const now = Math.floor(Date.now() / 1000);
-  const token = new SignJWT({ email }).setSubject(userId).setAudience(audience).setIssuedAt(now);
+  const token = new SignJWT({ email }).setSubject(userId).setAudience(audience).setIssuer(issuer).setIssuedAt(now);
   if (expiresInSeconds !== null) token.setExpirationTime(now + expiresInSeconds);
   if (hmacSecret !== undefined) {
     return token.setProtectedHeader({ alg: "HS256" }).sign(new TextEncoder().encode(hmacSecret));

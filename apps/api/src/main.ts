@@ -20,6 +20,7 @@ const app = createApp(
   createContainer({
     db,
     jwtKeys: createRemoteJWKSet(new URL(`${config.supabaseUrl}/auth/v1/.well-known/jwks.json`)),
+    jwtIssuer: `${config.supabaseUrl}/auth/v1`,
     storage,
     clock: createSystemClock(),
     inference: createWorkerInference({ baseUrl: config.workerBaseUrl, secret: config.workerSecret, perf }),

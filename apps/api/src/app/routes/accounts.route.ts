@@ -16,7 +16,7 @@ import { createRequireAuth, type AuthEnv } from "@/app/middleware/auth.middlewar
 
 export function createAccountsRoute(container: Container) {
   return new Hono<AuthEnv>()
-    .use(createRequireAuth({ jwtKeys: container.jwtKeys, users: container.users }))
+    .use(createRequireAuth({ jwtKeys: container.jwtKeys, jwtIssuer: container.jwtIssuer, users: container.users }))
     .post("/", zValidator("json", createAccountBodySchema), async (c) => {
       const account = await container.accounts.create(c.get("userId"), c.req.valid("json"));
       return c.json(presentAccount(account), 201);
