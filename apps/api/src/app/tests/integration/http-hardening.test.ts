@@ -152,7 +152,7 @@ describe("HTTP hardening: CORS, headers, body limits, cron failures", () => {
     for (let index = 0; index < 10; index++) await attempt();
 
     const rows = await testApp.db.query(`SELECT key, failures FROM auth_failure`);
-    expect(rows).toEqual([{ key: "budget.close", failures: 10 }]);
+    expect(rows).toEqual([{ key: "budget.close:unknown", failures: 10 }]);
   });
 
   it("still lets a signed-in user through the authenticated routes", async () => {

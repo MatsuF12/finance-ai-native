@@ -7,6 +7,7 @@ export interface Config {
   webOrigin?: string;
   workerSecret?: string;
   cronSecret?: string;
+  trustProxy: boolean;
   workerBaseUrl?: string;
   r2?: { accountId: string; bucket: string; accessKeyId: string; secretAccessKey: string };
   perfLogs: boolean;
@@ -41,6 +42,7 @@ const envShape = z.object({
   R2_SECRET_ACCESS_KEY: optionalVar,
   WORKER_SHARED_SECRET: optionalVar,
   CRON_SECRET: optionalVar,
+  TRUST_PROXY: z.preprocess((value) => (value === "" ? undefined : value), z.enum(["0", "1", "true", "false"]).optional()),
   WORKER_BASE_URL: optionalVar,
   PERF_LOGS: optionalVar,
   NODE_ENV: z.string().optional(),
@@ -61,6 +63,7 @@ const configSchema = envShape
     webOrigin: env.WEB_ORIGIN ?? (env.NODE_ENV === "production" ? undefined : DEV_WEB_ORIGIN),
     workerSecret: env.WORKER_SHARED_SECRET,
     cronSecret: env.CRON_SECRET,
+    trustProxy: trustProxyFrom(env.TRUST_PROXY),
     workerBaseUrl: env.WORKER_BASE_URL,
     r2: toR2Config(env),
     perfLogs: env.PERF_LOGS === "1" && env.NODE_ENV !== "production",
@@ -126,6 +129,10 @@ function toR2Config(env: RawEnv): Config["r2"] {
     accessKeyId: R2_ACCESS_KEY_ID,
     secretAccessKey: R2_SECRET_ACCESS_KEY,
   };
+}
+
+export function trustProxyFrom(value: string | undefined): boolean {
+  return value === "1" || value === "true";
 }
 
 function isExactOrigin(value: string, production: boolean): boolean {

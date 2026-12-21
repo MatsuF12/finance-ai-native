@@ -1,5 +1,6 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import type { FailureLimiter } from "@/infra/rate-limit";
+import { trustProxyFrom } from "@/app/env.config";
 
 export interface CronGuardDeps {
   secret: string | undefined;
@@ -9,10 +10,20 @@ export interface CronGuardDeps {
 export function requireCronSecret(route: string, { secret, failures }: CronGuardDeps): MiddlewareHandler {
   return async (c, next) => {
     if (await hasValidCronSecret(c.req.raw, secret)) return next();
-    if (await failures.isBlocked(route)) return c.json({ error: "too-many-attempts" }, 429);
-    await failures.recordFailure(route);
+    const key = `${route}:${clientOrigin(c, trustProxyFrom(process.env.TRUST_PROXY))}`;
+    if (await failures.isBlocked(key)) return c.json({ error: "too-many-attempts" }, 429);
+    await failures.recordFailure(key);
     return c.json({ error: "unauthorized" }, 401);
   };
+}
+
+export function clientOrigin(c: Context, trustProxy: boolean): string {
+  if (trustProxy) {
+    const hop = c.req.header(FORWARDED_HEADER)?.split(",").at(-1)?.trim();
+    if (hop) return hop;
+  }
+  const bindings = c.env as NodeBindings | undefined;
+  return bindings?.incoming?.socket?.remoteAddress ?? UNKNOWN_ORIGIN;
 }
 
 async function hasValidCronSecret(request: Request, expected: string | undefined): Promise<boolean> {
@@ -35,4 +46,10 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return difference === 0;
 }
 
+interface NodeBindings {
+  incoming?: { socket?: { remoteAddress?: string } };
+}
+
 const SECRET_HEADER = "x-cron-secret";
+const FORWARDED_HEADER = "x-forwarded-for";
+const UNKNOWN_ORIGIN = "unknown";
