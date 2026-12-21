@@ -33,7 +33,7 @@ export function ImportsScreen({ token }: ImportsScreenProps) {
   return (
     <section aria-labelledby="imports-title" className="flex flex-col gap-8">
       <header className="flex flex-col gap-2">
-        <h1 id="imports-title" className="text-2xl font-semibold">
+        <h1 id="imports-title" className="page-title">
           Importar extrato em PDF
         </h1>
         <p className="text-sm text-muted">
@@ -76,12 +76,7 @@ export function ImportsScreen({ token }: ImportsScreenProps) {
           />
         </div>
       )}
-      {addingBank ? (
-        <CreateAccountForm
-          token={token}
-          onCreated={() => setAddingBank(false)}
-        />
-      ) : null}
+      {addingBank ? <CreateAccountForm token={token} onCreated={() => setAddingBank(false)} /> : null}
       {session.message === null ? null : <p role="alert">{session.message}</p>}
       <ImportBatchBar
         queue={session.queue}

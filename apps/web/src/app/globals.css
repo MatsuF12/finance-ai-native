@@ -94,6 +94,14 @@
   box-shadow: var(--shadow-lift);
 }
 
+@utility page-title {
+  font-family: var(--font-headline);
+  font-size: 2rem;
+  line-height: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.75px;
+}
+
 @utility charcoal-surface {
   background-image: linear-gradient(160deg, var(--color-charcoal-top), var(--color-charcoal-bottom));
 }

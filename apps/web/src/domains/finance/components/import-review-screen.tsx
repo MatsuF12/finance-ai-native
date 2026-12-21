@@ -30,7 +30,7 @@ export function ImportReviewScreen({ importId, token }: ImportReviewScreenProps)
         {(item) => (
           <>
             <header className="flex flex-col gap-1">
-              <h1 id="review-title" className="text-2xl font-semibold">
+              <h1 id="review-title" className="page-title">
                 Revisar lançamentos extraídos
               </h1>
               <p className="text-sm text-muted">

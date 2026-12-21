@@ -89,7 +89,7 @@ export function CreateAccountForm({ token, onCreated }: CreateAccountFormProps) 
             </option>
           ))}
         </SelectField>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4">
           <div className="flex flex-col gap-1.5">
             <TextField
               id={idOf("anchorBalance")}

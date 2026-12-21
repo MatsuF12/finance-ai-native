@@ -27,7 +27,7 @@ export function BudgetScreen({ competenceMonth, token }: BudgetScreenProps) {
 
   return (
     <section aria-labelledby="budget-title" aria-busy={loading} className="flex flex-col gap-6">
-      <h1 id="budget-title" className="text-2xl font-semibold">
+      <h1 id="budget-title" className="page-title">
         Orçamento
       </h1>
       {loading ? (

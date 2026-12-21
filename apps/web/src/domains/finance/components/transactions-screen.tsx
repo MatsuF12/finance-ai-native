@@ -36,7 +36,7 @@ export function TransactionsScreen({ competenceMonth, openForm, token }: Transac
     <section aria-labelledby="transactions-title" className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 id="transactions-title" className="text-2xl font-semibold">
+          <h1 id="transactions-title" className="page-title">
             Lançamentos
           </h1>
           <p className="text-sm text-muted">{formatMonth(new Date(`${month}T00:00:00`))}</p>
