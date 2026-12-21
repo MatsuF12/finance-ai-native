@@ -1,4 +1,5 @@
 export type WorkersAiMessage =
+  | { role: "system"; content: string }
   | { role: "user"; content: string }
   | {
       role: "assistant";

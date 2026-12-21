@@ -3,6 +3,7 @@ import { z } from "zod";
 const toolCallSchema = z.object({ id: z.string(), name: z.string(), arguments: z.string() });
 
 const chatMessageSchema = z.discriminatedUnion("role", [
+  z.object({ role: z.literal("system"), content: z.string().trim().min(1) }),
   z.object({ role: z.literal("user"), content: z.string().trim().min(1) }),
   z.object({ role: z.literal("assistant"), toolCalls: z.array(toolCallSchema).min(1) }),
   z.object({ role: z.literal("tool"), toolCallId: z.string(), name: z.string(), content: z.string() }),

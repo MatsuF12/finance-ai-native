@@ -38,7 +38,7 @@ function toWorkersAiInput({ messages, tools }: InferRequest): WorkersAiInput {
 }
 
 function toWorkersAiMessage(message: ChatMessage): WorkersAiMessage {
-  if (message.role === "user") return message;
+  if (message.role === "user" || message.role === "system") return message;
   if (message.role === "tool") {
     return { role: "tool", tool_call_id: message.toolCallId, name: message.name, content: message.content };
   }

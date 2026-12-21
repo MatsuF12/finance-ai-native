@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ChatMessage, InferenceProvider, InferenceResponse, InferRequest, ToolSpec } from "@/domains/ai";
 
 interface OllamaMessage {
-  role: "user" | "assistant" | "tool";
+  role: "system" | "user" | "assistant" | "tool";
   content?: string;
   tool_calls?: { function: { name: string; arguments: Record<string, unknown> } }[];
   tool_name?: string;
@@ -75,7 +75,7 @@ export class OllamaProvider implements InferenceProvider {
 }
 
 function toOllamaMessage(message: ChatMessage): OllamaMessage {
-  if (message.role === "user") return message;
+  if (message.role === "user" || message.role === "system") return message;
   if (message.role === "tool") return { role: "tool", tool_name: message.name, content: message.content };
   return {
     role: "assistant",
