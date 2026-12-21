@@ -11,8 +11,11 @@ Project: Finance AI-Native (`/home/matsu/projects/finance-ai-native`).
 | --- | --- |
 | Research (architecture, inference, comparisons, docs, exploration) | **Composer** |
 | Implementation (code writing, tests, wiring) | **Claude Haiku 5.5**, medium effort (high at most) |
-| Orchestration (dispatching subagents with detailed guidance) | **Claude Sonnet 5.5**, orchestration only |
+| Orchestration (dispatching subagents with detailed guidance) | **Claude Haiku 5.5**, always (permanent, since 2026-12-20 19:44) |
+| Front-end execution, only if the Haiku orchestrator delegates it explicitly | GPT-6.3 Astra, never as orchestrator |
 
-**Pause rule:** if Claude Sonnet 5.5 is detected doing implementation, work pauses until the user decides.
+**Orchestrator rule (permanent):** the orchestrator is always Claude Haiku 5.5. GPT-6.3 Astra (any `gpt-6.3-astra` model) must never orchestrate under any circumstance. Any process that uses GPT-6.3 as orchestrator is interrupted at once and redirected to Claude Haiku 5.5.
+
+**Pause rule:** if any model other than Claude Haiku 5.5 is detected orchestrating, or Claude Sonnet 5.5 is detected doing implementation, work pauses until the user decides.
 
 For future work in this repository, follow this split unless the user explicitly says otherwise.

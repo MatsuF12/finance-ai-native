@@ -1,0 +1,25 @@
+---
+description: The main agent creates a subagent only when it is already busy with another task or when a process or subagent is already running for the same request. Otherwise it executes the task itself. Apply to every task in finance-ai-native.
+alwaysApply: true
+---
+
+# Subagent creation (finance-ai-native)
+
+Decided by the user on 2026-12-20 22:00.
+
+## Rule
+
+- The main agent creates a subagent only when (a) it is already working on another task, or (b) a process or subagent is already running for the same request.
+- Outside these cases, the main agent executes the task directly, without creating a subagent.
+- The main agent does not interrupt a subagent or worker that is already running, unless the user explicitly asks for it.
+- Exception: a subagent started by mistake (for example, from a cut-off transcript or a misread request) may be interrupted. Report the interruption to the user.
+
+## Direct execution
+
+- Any task that meets neither condition (a) nor (b) is executed by the main agent itself.
+- When in doubt about (a) or (b), do not create a subagent.
+
+## Where this applies
+
+- Every new task requested in chat for `/home/matsu/projects/finance-ai-native`.
+- Subagents follow `orchestration.md` (model routing, skills, hard rules, final reviewer).

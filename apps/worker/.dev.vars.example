@@ -1,0 +1,22 @@
+# Copy to apps/worker/.dev.vars (git-ignored) for `wrangler dev`.
+# Local only. Production secrets go through `wrangler secret put`, never through this file.
+
+ENVIRONMENT=development
+
+# Local Ollama, Qwen 2.5 14B (FS-23). Ollama listens on port 11434 by default.
+# Approved exception (ADR-025): gemma4:e2b is also accepted here, development only.
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=qwen2.5:14b
+
+# Leave empty in development. Production must use @cf/zai-org/glm-4.7-flash (FS-23).
+WORKERS_AI_MODEL=
+FALLBACK_PROVIDER=
+
+# Origin of the local API (apps/api). No default: set the address your API listens on.
+# Outside localhost, the worker requires HTTPS.
+API_BASE_URL=
+
+# Generate with: openssl rand -hex 32. WORKER_SHARED_SECRET must match the API's WORKER_SHARED_SECRET.
+WORKER_SHARED_SECRET=
+# Generate with: openssl rand -hex 32. CRON_SECRET must match the API's CRON_SECRET.
+CRON_SECRET=

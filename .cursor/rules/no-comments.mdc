@@ -1,0 +1,13 @@
+---
+description: No comments in code. The code must explain itself through names and structure. Apply to every file in finance-ai-native.
+alwaysApply: true
+---
+
+# No comments in code
+
+- Do not write comments in code (`//`, `/* */`, JSDoc, or equivalent) in any app of this repository.
+- Code must be self-explanatory: use clear names for functions, variables, types and files, small functions, and early returns.
+- If something seems to need a comment, rename or restructure the code instead.
+- Exceptions that must stay, because they change tooling behavior: directives such as `"use client"`, `"use server"`, `/// <reference>`, `@ts-expect-error`, `@ts-ignore`, `eslint-disable`, `prettier-ignore`, `@vitest-environment`, `biome-ignore`, `sourceMappingURL`.
+- Decisions, ADRs and FS identifiers live in the second-brain docs, not in code comments.
+- Do not add comments when editing existing code.
