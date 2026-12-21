@@ -17,6 +17,7 @@ export interface WorkersAiInput {
   messages: WorkersAiMessage[];
   tools?: WorkersAiTool[];
   temperature?: number;
+  stream?: boolean;
 }
 
 export interface WorkersAiBinding {

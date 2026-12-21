@@ -1,4 +1,4 @@
-import { QuotaExhaustedError, type InferenceProvider, type InferRequest } from "@/domains/ai";
+import { QuotaExhaustedError, type GenerateOptions, type InferenceProvider, type InferRequest } from "@/domains/ai";
 
 export class FallbackProvider implements InferenceProvider {
   private readonly primary: InferenceProvider;
@@ -9,12 +9,12 @@ export class FallbackProvider implements InferenceProvider {
     this.fallback = fallback;
   }
 
-  async generate(request: InferRequest) {
+  async generate(request: InferRequest, options?: GenerateOptions) {
     try {
-      return await this.primary.generate(request);
+      return await this.primary.generate(request, options);
     } catch (error) {
       if (!(error instanceof QuotaExhaustedError)) throw error;
-      return this.fallback.generate(request);
+      return this.fallback.generate(request, options);
     }
   }
 }

@@ -52,7 +52,7 @@ export function logPerf(entry: PerfEntry): void {
 }
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const KNOWN_ROUTES = new Set(["/health", "/infer"]);
+const KNOWN_ROUTES = new Set(["/health", "/infer", "/infer/stream"]);
 const KNOWN_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 const SAFE_ERROR_CODES = ["unauthorized", "invalid_body", "quota_exhausted", "unavailable", "internal_error"] as const;
 const errorBodySchema = z.object({ error: z.enum(SAFE_ERROR_CODES) });

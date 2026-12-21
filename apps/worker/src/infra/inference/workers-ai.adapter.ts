@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   QuotaExhaustedError,
   type ChatMessage,
+  type GenerateOptions,
   type InferenceProvider,
   type InferenceResponse,
   type InferRequest,
@@ -19,18 +20,88 @@ export class WorkersAiProvider implements InferenceProvider {
     this.model = model;
   }
 
-  async generate(request: InferRequest): Promise<InferenceResponse> {
-    let output: unknown;
-    try {
-      output = await this.ai.run(this.model, toWorkersAiInput(request));
-    } catch (error) {
-      if (isQuotaError(error)) throw new QuotaExhaustedError("workers-ai");
-      throw error;
-    }
+  async generate(request: InferRequest, options: GenerateOptions = {}): Promise<InferenceResponse> {
+    if (options.onDelta !== undefined) return this.stream(request, options.onDelta, options.signal);
+    const output = await this.run(toWorkersAiInput(request));
     const message = workersAiOutputSchema.parse(output).choices[0].message;
     if ("tool_calls" in message) return { toolCalls: message.tool_calls.map(toToolCall) };
     return { text: message.content };
   }
+
+  private async stream(
+    request: InferRequest,
+    onDelta: (text: string) => void,
+    signal: AbortSignal | undefined,
+  ): Promise<InferenceResponse> {
+    const body = await this.run({ ...toWorkersAiInput(request), stream: true });
+    if (!(body instanceof ReadableStream)) throw new Error("Workers AI returned no stream");
+    const reader = body.getReader();
+    const cancel = () => void reader.cancel();
+    signal?.addEventListener("abort", cancel, { once: true });
+    if (signal?.aborted) cancel();
+    try {
+      const output = await readSse(reader, onDelta);
+      if (signal?.aborted) throw new DOMException("client disconnected", "AbortError");
+      return output;
+    } finally {
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  private async run(input: WorkersAiInput): Promise<unknown> {
+    try {
+      return await this.ai.run(this.model, input);
+    } catch (error) {
+      if (isQuotaError(error)) throw new QuotaExhaustedError("workers-ai");
+      throw error;
+    }
+  }
+}
+
+async function readSse(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  onDelta: (text: string) => void,
+): Promise<InferenceResponse> {
+  const decoder = new TextDecoder();
+  const calls = new Map<number, { id: string | undefined; name: string; arguments: string }>();
+  let buffer = "";
+  let text = "";
+  const handle = (line: string) => {
+    if (!line.startsWith("data:")) return;
+    const payload = line.slice("data:".length).trim();
+    if (payload === "" || payload === "[DONE]") return;
+    const chunk = workersAiStreamChunkSchema.parse(JSON.parse(payload));
+    for (const choice of chunk.choices) {
+      const { content, tool_calls: partials = [] } = choice.delta;
+      if (content) {
+        text += content;
+        onDelta(content);
+      }
+      for (const partial of partials) {
+        const call = calls.get(partial.index) ?? { id: undefined, name: "", arguments: "" };
+        calls.set(partial.index, call);
+        call.id ??= partial.id;
+        if (partial.function?.name) call.name = partial.function.name;
+        call.arguments += partial.function?.arguments ?? "";
+      }
+    }
+  };
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    buffer += decoder.decode(part.value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    lines.forEach(handle);
+  }
+  buffer += decoder.decode();
+  handle(buffer);
+  if (calls.size === 0) return { text };
+  return {
+    toolCalls: [...calls.entries()].map(([index, call]) => ({
+      id: call.id ?? `call_${index}`,
+      name: call.name,
+      arguments: call.arguments,
+    })),
+  };
 }
 
 function toWorkersAiInput({ messages, tools }: InferRequest): WorkersAiInput {
@@ -87,4 +158,23 @@ const workersAiMessageSchema = z.union([
 
 const workersAiOutputSchema = z.object({
   choices: z.tuple([z.object({ message: workersAiMessageSchema })], z.unknown()),
+});
+
+const workersAiStreamChunkSchema = z.object({
+  choices: z.array(
+    z.object({
+      delta: z.object({
+        content: z.string().nullish(),
+        tool_calls: z
+          .array(
+            z.object({
+              index: z.number(),
+              id: z.string().optional(),
+              function: z.object({ name: z.string().optional(), arguments: z.string().optional() }).optional(),
+            }),
+          )
+          .optional(),
+      }),
+    }),
+  ),
 });

@@ -4,7 +4,7 @@ import { hasValidWorkerSecret } from "@/app/auth/worker-secret.middleware";
 import { createInferenceProvider } from "@/app/inference/inference-provider.factory";
 import { closeBudgets } from "@/app/scheduled/close-budgets.job";
 import { generateSummaries } from "@/app/scheduled/summary.job";
-import { handleInfer } from "@/app/routes/infer.route";
+import { handleInfer, handleInferStream } from "@/app/routes/infer.route";
 import {
   isPerfLogEnabled,
   logPerf,
@@ -65,14 +65,25 @@ async function routeRequest(request: Request, env: Env, perf?: PerfContext): Pro
     if (!(await hasValidWorkerSecret(request, env))) {
       return Response.json({ error: "unauthorized" }, { status: 401 });
     }
-    return inferWithConfiguredProvider(request, env, perf);
+    return inferWithConfiguredProvider(request, env, handleInfer, perf);
+  }
+  if (pathname === "/infer/stream" && request.method === "POST") {
+    if (!(await hasValidWorkerSecret(request, env))) {
+      return Response.json({ error: "unauthorized" }, { status: 401 });
+    }
+    return inferWithConfiguredProvider(request, env, handleInferStream, perf);
   }
   return new Response("Not found", { status: 404 });
 }
 
-async function inferWithConfiguredProvider(request: Request, env: Env, perf?: PerfContext): Promise<Response> {
+async function inferWithConfiguredProvider(
+  request: Request,
+  env: Env,
+  handle: typeof handleInfer,
+  perf?: PerfContext,
+): Promise<Response> {
   try {
-    return await handleInfer(request, createInferenceProvider(env, ollamaObserver(perf)));
+    return await handle(request, createInferenceProvider(env, ollamaObserver(perf)));
   } catch {
     console.error(JSON.stringify({ message: "inference misconfigured", error_code: "inference_setup_failed" }));
     return Response.json({ error: "internal_error" }, { status: 500 });
