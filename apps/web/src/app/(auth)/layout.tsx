@@ -15,6 +15,8 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             alt=""
             width={896}
             height={1200}
+            priority
+            loading="eager"
             className="absolute inset-0 h-full w-full object-cover"
           />
         </div>
